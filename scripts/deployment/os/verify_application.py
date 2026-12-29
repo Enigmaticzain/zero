@@ -84,7 +84,8 @@ def check_payload(root: Path, expected_commit: str) -> dict:
     if sorted(manifest) != sorted(actual - {"RUNTIME-FILES.txt", "SHA256SUMS"}):
         raise ValueError("runtime inventory is incomplete or duplicated")
     sums = (root / "SHA256SUMS").read_text().splitlines()
-    if sorted(line[68:] for line in sums if re.match(r"^[a-f0-9]{64}  [.]\/.", line)) != sorted(actual - {"SHA256SUMS"}):
+    if (not all(re.fullmatch(r"[a-f0-9]{64}  [.]/.+", line) for line in sums)
+            or sorted(line[68:] for line in sums) != sorted(actual - {"SHA256SUMS"})):
         raise ValueError("checksum inventory mismatch")
     result = subprocess.run(
         ["sha256sum", "-c", "SHA256SUMS"], cwd=root,

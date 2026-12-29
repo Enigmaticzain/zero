@@ -46,7 +46,7 @@ fi
 # The serial diagnostics entry point is headless by design. Normal mode gets
 # only the minimal window manager and the direct Forge session.
 if [ "${SZM_FORGE_ACCEPTANCE:-0}" = 1 ]; then
-    exec python3 /usr/local/lib/szm-forge/forge_shell.py
+    exec setpriv --no-new-privs python3 -B /usr/local/lib/szm-forge/forge_shell.py
 fi
 
 matchbox-window-manager -use_titlebar no >"$PROFILE_ROOT/window-manager.log" 2>&1 &
@@ -59,4 +59,4 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-python3 /usr/local/lib/szm-forge/forge_shell.py
+setpriv --no-new-privs python3 -B /usr/local/lib/szm-forge/forge_shell.py

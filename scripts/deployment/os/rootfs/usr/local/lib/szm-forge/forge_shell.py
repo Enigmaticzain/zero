@@ -96,7 +96,6 @@ class ForgeShell:
         self.cad_ready = False
         self.forge_ready = False
         self.shutting_down = False
-        self.restarts = 0
         self.root = None
         self.status_label = None
         self.detail_label = None
@@ -248,6 +247,7 @@ class ForgeShell:
                      resources=self.resources())
                 self.root.withdraw()
                 self.root.after(2000, self.monitor)
+                self.root.after(5000, self.idle_sample)
                 if "forge_workspace_test=1" in Path("/proc/cmdline").read_text().split():
                     self.root.after(250, self.fixture)
                 return
@@ -258,6 +258,10 @@ class ForgeShell:
         except OSError:
             pass
         self.root.after(500, self.poll_forge)
+
+    def idle_sample(self):
+        if self.forge_ready and self.cad_ready:
+            emit("idle_sample", resources=self.resources())
 
     def resources(self):
         def field(path, name):
@@ -386,9 +390,12 @@ class ForgeShell:
         selected = filedialog.askdirectory(title="Choose a project export folder",
                                            initialdir=str(self.export_dir))
         if selected:
-            self.export_dir = Path(selected)
-            self.export_dir.mkdir(parents=True, exist_ok=True)
-            self.write_export_config(self.export_dir)
+            candidate = Path(selected)
+            if not candidate.is_dir() or not os.access(candidate, os.W_OK):
+                self.detail_label.configure(text="Choose a writable directory that is still mounted.")
+                return
+            self.write_export_config(candidate)
+            self.export_dir = candidate
             if self.detail_label:
                 self.detail_label.configure(text=f"Project exports will use: {self.export_dir}\nTemporary session data is still lost at shutdown.")
 

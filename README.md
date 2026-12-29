@@ -1,3 +1,13 @@
+# Zero OS
+
+**[Start here for Zero OS development, qualification and recovery](scripts/deployment/os/README.md)**
+
+This repository builds an Ubuntu Noble live engineering workstation around an explicitly approved SZM Forge package. The ISO is a candidate for virtual testing. It has no automatic installer or public release.
+
+The material below describes the inherited Forge development tree. Follow the Zero OS guide above for image work. Active application development belongs in [Enigmaticzain/szm_forge](https://github.com/Enigmaticzain/szm_forge).
+
+---
+
 # SZM Forge
 
 **Imagine Further. Build the Future.**

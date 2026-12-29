@@ -37,7 +37,7 @@ def check_profile(name, report, digest):
             raise ValueError("missing software-rendered interrupted recovery")
 
 
-def main():
+def main(archive=None):
     iso = BUILD_ROOT / ISO_NAME
     digest = sha256_file(iso)
     image = json.loads((BUILD_ROOT / "image-build.json").read_text())
@@ -51,7 +51,7 @@ def main():
                 "sbom_sha256": sha256_file(BUILD_ROOT / "sbom.cdx.json")}
     path = BUILD_ROOT / "qualification.json"
     write_json(path, manifest)
-    installed = verify_installed(iso, BUILD_ROOT / "application/szm-forge-linux-x86_64.tar.gz")
+    installed = verify_installed(iso, archive or BUILD_ROOT / "application/szm-forge-linux-x86_64.tar.gz")
     if installed["os_source_commit"] != image["os_source_commit"]:
         raise ValueError("wrong OS source revision")
     manifest["installed"] = installed

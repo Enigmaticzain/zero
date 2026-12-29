@@ -1,0 +1,260 @@
+{
+  "schema": "zero-baseline/v1",
+  "source": "https://github.com/Enigmaticzain/zero/actions/runs/52491965243/job/162392096195",
+  "os_revision": "a015a9f1c26a3897363e373ffe80e6194d97a435",
+  "candidate_zip": {
+    "id": 18133377611,
+    "digest": "sha256:d733699eba0af25d14eb2189b8129e8c0e4e519a337a71c93ab1bf8f034d83fd",
+    "bytes": 1861195123
+  },
+  "forge_zip": {
+    "repository": "Enigmaticzain/szm_forge",
+    "run": 52430987941,
+    "commit": "a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31",
+    "id": 18106959485,
+    "digest": "sha256:36cd1cab9ce77c77e5625089211469c84c04adfcea4bb99112791c8c5eed0662"
+  },
+  "archive_sha256": "a751e6716b4a2f0d745009d0e80f573da39e6de694efc8614947a722bdd11d6e",
+  "iso_sha256": "c1a656c822f38a9b9513116ef8b242ac176ba454005bb2d13c08cdc7dfd0e7a5",
+  "archive_bytes": 17193459,
+  "iso_bytes": 1877311488,
+  "squashfs_kib": 1689384.68,
+  "build_step_seconds": 742,
+  "bios_step_seconds": 159,
+  "ui_step_seconds": 169,
+  "limits": "GitHub job step durations include overhead. Timestamps below are guest wall clock, not host elapsed time. No UEFI, CPU, RAM or disk I/O measurements.",
+  "boots": [
+    {
+      "path": "bios",
+      "status": "passed",
+      "network": "disabled (-nic none)",
+      "disk_before": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+      "disk_after": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+      "qemu_command": [
+        "/usr/bin/qemu-system-x86_64",
+        "-machine",
+        "q35,accel=tcg",
+        "-cpu",
+        "max",
+        "-m",
+        "3072",
+        "-smp",
+        "2",
+        "-boot",
+        "d",
+        "-no-reboot",
+        "-drive",
+        "file=/home/runner/work/zero/zero/build/os/szm-forge-live-x86_64-0.1.0-alpha.hybrid.iso,media=cdrom,readonly=on,format=raw",
+        "-drive",
+        "file=/home/runner/work/zero/zero/build/os/vm-offline/blank-test-disk.raw,format=raw,if=virtio",
+        "-serial",
+        "file:/home/runner/work/zero/zero/build/os/vm-offline/serial.log",
+        "-monitor",
+        "unix:/home/runner/work/zero/zero/build/os/vm-offline/qemu-monitor.sock,server=on,wait=off",
+        "-display",
+        "none",
+        "-nic",
+        "none"
+      ],
+      "events": [
+        {
+          "architecture": "x86_64",
+          "cpu": "QEMU TCG CPU version 2.5+",
+          "display": ":0",
+          "dri_devices": [
+            "by-path",
+            "card0"
+          ],
+          "event": "hardware_detected",
+          "kernel": "6.8.0-163-generic",
+          "memory": "2976644 kB",
+          "timestamp": 1798537730.8723679
+        },
+        {
+          "event": "cad_starting",
+          "pid": 693,
+          "timestamp": 1798537732.6356366
+        },
+        {
+          "event": "cad_ready",
+          "health": {
+            "capabilities": {
+              "exact_brep": true,
+              "mass_properties_exact": true,
+              "mass_properties_mesh_fallback": true,
+              "mesh_export": true,
+              "mesh_fallback": true,
+              "step_export": true,
+              "step_round_trip": true
+            },
+            "detail": "OpenCascade (OCP) via cadquery 2.8.0",
+            "kernel": "opencascade",
+            "kernel_identity": {
+              "cadquery_version": "2.8.0",
+              "exact_brep_available": true,
+              "import_error": null,
+              "name": "opencascade_via_cadquery",
+              "ocp_package_version": "7.9.3.1.1",
+              "ocp_runtime_version": "7.9.3.1",
+              "representation": "exact_brep",
+              "selected_backend": "opencascade",
+              "step_capable": true,
+              "step_round_trip_qualified": true
+            },
+            "representation": "exact_brep",
+            "service": "SZM_CAD_Kernel",
+            "standard_parts": 15,
+            "status": "healthy",
+            "step_capable": true,
+            "units": "mm"
+          },
+          "timestamp": 1798537800.1931667
+        },
+        {
+          "event": "forge_starting",
+          "pid": 700,
+          "timestamp": 1798537800.2199357
+        },
+        {
+          "commit": "a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31",
+          "event": "forge_identity_verified",
+          "timestamp": 1798537804.046692,
+          "ui_sha256": "cf8cc1e45dab3bbde1c0fb826b039ffbd90b4107b29523f926f273f2fb9bf318"
+        },
+        {
+          "cad_ready": true,
+          "event": "forge_ready",
+          "timestamp": 1798537804.0493376,
+          "url": "http://127.0.0.1:8000"
+        }
+      ],
+      "ui": null
+    },
+    {
+      "path": "direct-diagnostic",
+      "status": "passed",
+      "network": "restricted host test channel only; guest internet restricted",
+      "disk_before": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+      "disk_after": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+      "qemu_command": [
+        "/usr/bin/qemu-system-x86_64",
+        "-machine",
+        "q35,accel=tcg",
+        "-cpu",
+        "max",
+        "-m",
+        "3072",
+        "-smp",
+        "2",
+        "-boot",
+        "d",
+        "-no-reboot",
+        "-kernel",
+        "/home/runner/work/zero/zero/build/os/vm-ui/direct-boot/vmlinuz-6.8.0-163-generic",
+        "-initrd",
+        "/home/runner/work/zero/zero/build/os/vm-ui/direct-boot/initrd.img-6.8.0-163-generic",
+        "-append",
+        "boot=casper username=forge hostname=szm-forge union=overlay console=tty0 console=ttyS0 uuid=6e190d57-bf93-4716-9feb-81e20623f687 quiet splash forge_vm_test=1",
+        "-drive",
+        "file=/home/runner/work/zero/zero/build/os/szm-forge-live-x86_64-0.1.0-alpha.hybrid.iso,media=cdrom,readonly=on,format=raw",
+        "-drive",
+        "file=/home/runner/work/zero/zero/build/os/vm-ui/blank-test-disk.raw,format=raw,if=virtio",
+        "-serial",
+        "file:/home/runner/work/zero/zero/build/os/vm-ui/serial.log",
+        "-monitor",
+        "unix:/home/runner/work/zero/zero/build/os/vm-ui/qemu-monitor.sock,server=on,wait=off",
+        "-display",
+        "none",
+        "-netdev",
+        "user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:43107-10.0.2.15:8000",
+        "-device",
+        "e1000,netdev=net0"
+      ],
+      "events": [
+        {
+          "architecture": "x86_64",
+          "cpu": "QEMU TCG CPU version 2.5+",
+          "display": ":0",
+          "dri_devices": [
+            "by-path",
+            "card0"
+          ],
+          "event": "hardware_detected",
+          "kernel": "6.8.0-163-generic",
+          "memory": "2976636 kB",
+          "timestamp": 1798537877.7258756
+        },
+        {
+          "event": "cad_starting",
+          "pid": 697,
+          "timestamp": 1798537879.5345628
+        },
+        {
+          "event": "cad_ready",
+          "health": {
+            "capabilities": {
+              "exact_brep": true,
+              "mass_properties_exact": true,
+              "mass_properties_mesh_fallback": true,
+              "mesh_export": true,
+              "mesh_fallback": true,
+              "step_export": true,
+              "step_round_trip": true
+            },
+            "detail": "OpenCascade (OCP) via cadquery 2.8.0",
+            "kernel": "opencascade",
+            "kernel_identity": {
+              "cadquery_version": "2.8.0",
+              "exact_brep_available": true,
+              "import_error": null,
+              "name": "opencascade_via_cadquery",
+              "ocp_package_version": "7.9.3.1.1",
+              "ocp_runtime_version": "7.9.3.1",
+              "representation": "exact_brep",
+              "selected_backend": "opencascade",
+              "step_capable": true,
+              "step_round_trip_qualified": true
+            },
+            "representation": "exact_brep",
+            "service": "SZM_CAD_Kernel",
+            "standard_parts": 15,
+            "status": "healthy",
+            "step_capable": true,
+            "units": "mm"
+          },
+          "timestamp": 1798537946.5751655
+        },
+        {
+          "event": "forge_starting",
+          "pid": 704,
+          "timestamp": 1798537946.6005876
+        },
+        {
+          "commit": "a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31",
+          "event": "forge_identity_verified",
+          "timestamp": 1798537950.4064193,
+          "ui_sha256": "cf8cc1e45dab3bbde1c0fb826b039ffbd90b4107b29523f926f273f2fb9bf318"
+        },
+        {
+          "cad_ready": true,
+          "event": "forge_ready",
+          "timestamp": 1798537950.4085107,
+          "url": "http://127.0.0.1:8000"
+        }
+      ],
+      "ui": {
+        "status": "passed",
+        "command": [
+          "/home/runner/work/zero/zero/new ui/node_modules/.bin/playwright",
+          "test",
+          "tests/e2e/open-example.spec.ts",
+          "--retries=0",
+          "--reporter=json"
+        ],
+        "returncode": 0,
+        "base_url": "http://127.0.0.1:43107",
+        "scope": "real React UI in the VM-hosted native Forge server; open/example/edit/save/reopen and corrupt-sample preservation"
+      }
+    }
+  ]
+}

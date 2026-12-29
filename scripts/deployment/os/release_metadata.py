@@ -92,7 +92,7 @@ def build_metadata(*, iso: Path | None, app_archive: Path | None, os_commit: str
             "Optional AI and external solver services are unavailable unless separately verified and enabled.",
         ],
         "known_limitations": [
-            "Permanent installation and persistent storage are not implemented.",
+            "Snapshots require explicitly selected storage. Automatic installation and whole-system persistence are unavailable.",
             "Physical hardware, VirtualBox and VMware compatibility are not verified.",
             "Debian Stable compatibility is not claimed; Noble is the initial compatibility base.",
             "Independent review and owner release authorization are required.",

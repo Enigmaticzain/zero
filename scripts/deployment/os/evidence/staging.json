@@ -1,0 +1,28 @@
+{
+  "schema": "zero-staging-test/v1",
+  "test": "128 MiB random regular file. Six alternating warm trials of shutil.copy2 and os.link on one overlay filesystem, excluding content verification and sync. Same-file inode and identical bytes checked on every iteration.",
+  "bytes": 134217728,
+  "elapsed_ms": {
+    "copy": [
+      573.8887,
+      145.0831,
+      33.342,
+      42.9297,
+      37.9619,
+      565.8957
+    ],
+    "hardlink": [
+      0.0957,
+      0.0867,
+      0.077,
+      0.0527,
+      0.0806,
+      0.8335
+    ]
+  },
+  "median_ms": {
+    "copy": 94.0064,
+    "hardlink": 0.08365
+  },
+  "scope": "Staging only. No inference about total ISO build time."
+}

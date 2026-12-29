@@ -181,6 +181,25 @@ class DependencyDiffTests(unittest.TestCase):
     def lock(self, packages: dict[str, dict]) -> str:
         return json.dumps({"lockfileVersion": 3, "packages": packages}, indent=2)
 
+    def test_os_wheels_must_match_approval_and_be_unique(self):
+        import dependency_diff as diff
+        import hashlib
+
+        def files(pins):
+            raw = json.dumps(pins)
+            return {diff.OS_LOCK: raw, diff.OS_APPROVAL: json.dumps(
+                {"application": {"wheels_sha256": hashlib.sha256(raw.encode()).hexdigest()}})}
+
+        pin = {"name": "demo-1.0-py3-none-any.whl", "sha256": "1" * 64, "bytes": 12}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.make_repo(Path(tmp), [{"README": "demo"}, files([pin]),
+                                              {diff.OS_LOCK: "[]"}, files([pin, pin]),
+                                              files([dict(pin, name="../escape.whl")])])
+            self.assertEqual("info", diff.build_report("HEAD~4", "HEAD~3", root).worst())
+            for head in ("HEAD~2", "HEAD~1", "HEAD"):
+                report = diff.build_report("HEAD~3", head, root)
+                self.assertEqual(["OS001"], [f.rule for f in report.findings])
+
     def test_new_git_dependency_is_an_error(self):
         import dependency_diff
 

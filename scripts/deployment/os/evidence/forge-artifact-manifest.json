@@ -1,0 +1,26 @@
+{
+  "kind": "szm-artifact-manifest",
+  "version": 1,
+  "root": "dist",
+  "files": [
+    {
+      "path": "SZM_Forge-x86_64.AppImage",
+      "sha256": "cef4fec0b80ac20c6e9dacb1ea5ceb4204f07154b930a10a4676740da53a140d",
+      "bytes": 85756408
+    },
+    {
+      "path": "szm-forge-linux-x86_64.tar.gz",
+      "sha256": "a751e6716b4a2f0d745009d0e80f573da39e6de694efc8614947a722bdd11d6e",
+      "bytes": 17193459
+    },
+    {
+      "path": "szm-forge-linux-x86_64.tar.gz.sha256",
+      "sha256": "6a85c84a9ba18547371b2c7cad3ad92cb881a19899d8458296db1b29c68599f8",
+      "bytes": 96
+    }
+  ],
+  "build": {
+    "build_id": "a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31",
+    "commit": "a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31"
+  }
+}

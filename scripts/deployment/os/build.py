@@ -38,7 +38,6 @@ from identity import inventory
 
 BUILD_ROOT = REPO_ROOT / "build/os"
 ISO_NAME = "szm-forge-live-x86_64-0.1.0-alpha.hybrid.iso"
-FORGE_REPOSITORY = "Enigmaticzain/szm_forge"
 
 
 def run(command: Iterable[str], *, cwd: Path | None = None, env: dict[str, str] | None = None,
@@ -77,7 +76,7 @@ def check_command(args: argparse.Namespace) -> int:
     release_input()
     groups = {
         "static": ["python3", "git"],
-        "image": ["lb", "debootstrap", "xorriso", "grub-mkrescue", "chroot", "mksquashfs"],
+        "image": ["lb", "debootstrap", "xorriso", "grub-mkrescue", "chroot", "mksquashfs", "unsquashfs", "md5sum"],
         "vm": ["qemu-system-x86_64", "qemu-img"],
     }
     selected = groups[args.group]
@@ -127,18 +126,16 @@ def download_cad_wheelhouse(requirements: Path, archive: Path, output: Path) -> 
             print(f"{name}=={version} --hash=sha256:{row['sha256']}", file=stream)
     run([sys.executable, "-m", "pip", "download", "--disable-pip-version-check",
          "--only-binary=:all:", "--require-hashes", "--dest", str(wheelhouse),
-         "--no-deps", "--requirement", str(lock)])
-    verify_wheels(wheelhouse)
-    wheels = sorted(wheelhouse.glob("*.whl"))
-    if not wheels:
-        raise RuntimeError("pip downloaded no CAD wheels; target installation would require network access")
+         "--no-deps", "--requirement", str(lock)],
+        env={k: v for k, v in os.environ.items() if k not in {"GH_TOKEN", "GITHUB_TOKEN"}})
+    wheels = verify_wheels(wheelhouse)
+
     write_json(output / "wheelhouse-provenance.json", {
         "schema": "szm-forge-os-wheelhouse/v1",
         "application_archive_sha256": sha256_file(archive),
         "requirements_sha256": sha256_file(requirements),
         "target": "CPython 3.12, Linux x86_64",
-        "wheels": [{"name": path.name, "sha256": sha256_file(path),
-                    "bytes": path.stat().st_size} for path in wheels],
+        "wheels": wheels,
     })
     return wheelhouse
 
@@ -168,6 +165,8 @@ def download_application(args: argparse.Namespace) -> Path:
     output.mkdir(parents=True, exist_ok=True)
     archive_zip = output / "application-artifact.zip"
     source = acquire(app, archive_zip, getattr(args, "mirror", None))
+    # Only the API client needs GitHub credentials. Drop them before verification and pip.
+    child_env = {k: v for k, v in os.environ.items() if k not in {"GH_TOKEN", "GITHUB_TOKEN"}}
     with tempfile.TemporaryDirectory(prefix="szm-artifact-", dir=output) as temporary:
         extracted = Path(temporary) / "zip"
         _extract_zip_safely(archive_zip, extracted)
@@ -179,7 +178,7 @@ def download_application(args: argparse.Namespace) -> Path:
         verified_root = Path(temporary) / "verified-payload" / "szm-forge"
         run([sys.executable, "-B", str(OS_DIR / "verify_application.py"),
              "--archive", str(archive), "--expected-commit", expected_commit,
-             "--extract-dir", str(Path(temporary) / "verified-payload"), "--report", str(report)])
+             "--extract-dir", str(Path(temporary) / "verified-payload"), "--report", str(report)], env=child_env)
         download_cad_wheelhouse(verified_root / "cad_service/requirements.txt", archive, output)
         verified = output / "szm-forge-linux-x86_64.tar.gz"
         shutil.copy2(archive, verified)
@@ -312,7 +311,11 @@ def prepare_chroot(chroot: Path, payload_root: Path, app_commit: str, os_commit:
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(payload_root, target, symlinks=False)
-    shutil.copytree(OS_DIR / "rootfs", chroot, dirs_exist_ok=True)
+    # Archive modes may not make resources writable by the session.
+    for resource in (target, *target.rglob("*")):
+        resource.chmod(0o755 if resource.is_dir() or resource.stat().st_mode & 0o111 else 0o644)
+    shutil.copytree(OS_DIR / "rootfs", chroot, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     enable_vm_network_service(chroot)
     brand = branding()
     write_json(chroot / "etc/szm-forge/branding.json", brand)
@@ -469,6 +472,12 @@ menuentry '{brand['OS_BOOT_BRANDING']} — serial diagnostics' {{
 }}
 """
     (grub_dir / "grub.cfg").write_text(config, encoding="utf-8")
+    # Noble casper-md5check consumes this exact legacy format. The host still
+    # checks SHA-256, firmware entries and every installed application file.
+    media = [f"./{p.relative_to(iso_root)}" for p in sorted(iso_root.rglob("*"))
+             if p.is_file() and not p.is_symlink() and p.name != "md5sum.txt"]
+    with (iso_root / "md5sum.txt").open("wb") as stream:
+        subprocess.run(["md5sum", "--", *media], cwd=iso_root, stdout=stream, check=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.unlink(missing_ok=True)
     # grub-mkrescue creates the BIOS/UEFI El Torito images and the hybrid
@@ -483,12 +492,16 @@ def image_command(args: argparse.Namespace) -> Path:
     if os.geteuid() != 0:
         require(["sudo"])
         run(["sudo", "-n", "true"])
-        os.execvp("sudo", ["sudo", "-n", "-E", sys.executable, "-B", str(Path(__file__).resolve()), "image", *sys.argv[2:]])
+        if not args.app_archive:
+            raise ValueError("acquire application without sudo, then pass --app-archive")
+        os.execvp("sudo", ["sudo", "-n", "env", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory",
+                           f"GIT_CONFIG_VALUE_0={REPO_ROOT}", sys.executable, "-B",
+                           str(Path(__file__).resolve()), "image", *sys.argv[2:]])
     require_root()
     require(["lb", "debootstrap", "chroot", "python3", "mksquashfs"])
-    archive = args.app_archive.resolve() if args.app_archive else download_application(argparse.Namespace(
-        run_id=None, commit=args.application_commit, artifact_digest=None,
-        output_dir=BUILD_ROOT / "application"))
+    if not args.app_archive:
+        raise ValueError("image requires an approved archive acquired without sudo")
+    archive = args.app_archive.resolve()
     started = time.monotonic()
     app_commit = args.application_commit or release_input()["application"]["commit"]
     approved_archive(archive, app_commit)
@@ -499,12 +512,19 @@ def image_command(args: argparse.Namespace) -> Path:
         payload = Path(temporary) / "payload"
         report = BUILD_ROOT / "application-verification.json"
         run([sys.executable, "-B", str(OS_DIR / "verify_application.py"), "--archive", str(archive),
-             "--expected-commit", app_commit, "--extract-dir", str(payload), "--report", str(report)])
+             "--expected-commit", app_commit, "--extract-dir", str(payload), "--report", str(report),
+             "--skip-native-execution"])
         live = BUILD_ROOT / "live"
         casper_uuid = configure_live(live)
         run(["lb", "bootstrap"], cwd=live)
         run(["lb", "chroot"], cwd=live)
         prepare_chroot(live / "chroot", payload / "szm-forge", app_commit, os_commit, wheelhouse)
+        verified = json.loads(report.read_text())
+        if verified["verdict"] != "verified_static":
+            raise RuntimeError("unexpected pre-chroot verification state")
+        verified["checks"].append({"name": "target_native_bundle_as_forge", "ok": True})
+        verified["verdict"] = "verified"
+        write_json(report, verified)
         from inventory_report import record_dependencies
         record_dependencies(live / "chroot", BUILD_ROOT, os_commit)
         build_live_payload(live)
@@ -543,7 +563,7 @@ def metadata_command(args: argparse.Namespace) -> Path:
                                       application_verified=(verification.get("verdict") == "verified"
                                           and verification.get("application_commit") == release_input()["application"]["commit"]
                                           and app_archive is not None and app_archive.is_file()
-                                          and verification.get("archive_sha256") == sha256_file(app_archive)) ,
+                                          and verification.get("archive_sha256") == sha256_file(app_archive)),
                                       owner_authorized=getattr(args, "owner_authorized", False),
                                       integrated=getattr(args, "integrated", False),
                                       release_url=getattr(args, "release_url", None)))
@@ -629,28 +649,31 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def all_command(args: argparse.Namespace) -> int:
-    check_command(argparse.Namespace(group="static"))
-    if os.geteuid() != 0:
-        archive = args.app_archive.resolve() if args.app_archive else download_application(argparse.Namespace(
-            run_id=None, commit=args.application_commit, artifact_digest=None,
-            output_dir=BUILD_ROOT / "application"))
-        image_args = [sys.executable, "-B", str(Path(__file__).resolve()), "image",
-                      "--app-archive", str(archive)]
-        if args.application_commit:
-            image_args += ["--application-commit", args.application_commit]
-        run(["sudo", "-n", "-E", *image_args])
-    else:
-        archive = args.app_archive.resolve() if args.app_archive else download_application(argparse.Namespace(
-            run_id=None, commit=args.application_commit, artifact_digest=None,
-            output_dir=BUILD_ROOT / "application"))
-        image_command(argparse.Namespace(app_archive=archive, application_commit=args.application_commit))
+    if os.geteuid() == 0:
+        raise RuntimeError("run all as a normal user. Only image construction requires sudo")
+    for group in (["static", "image", "vm"] if args.run_vm or args.ui_test else ["static", "image"]):
+        if check_command(argparse.Namespace(group=group)):
+            return 2
+    if test_command(argparse.Namespace(static_only=True)):
+        return 1
+    archive = args.app_archive.resolve() if args.app_archive else download_application(argparse.Namespace(
+        run_id=None, commit=args.application_commit, artifact_digest=None, output_dir=BUILD_ROOT / "application"))
+    image_args = [sys.executable, "-B", str(Path(__file__).resolve()), "image", "--app-archive", str(archive)]
+    if args.application_commit:
+        image_args += ["--application-commit", args.application_commit]
+    run(["sudo", "-n", "env", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory",
+         f"GIT_CONFIG_VALUE_0={REPO_ROOT}", *image_args])
+    from verify_iso import verify
+    iso = BUILD_ROOT / ISO_NAME
+    built = json.loads((BUILD_ROOT / "image-build.json").read_text())
+    report = verify(iso, built["iso_sha256"])
+    write_json(BUILD_ROOT / "iso-verification.json", report)
+    if report["status"] != "passed":
+        return 1
     metadata_command(argparse.Namespace(iso=None, app_archive=archive, test_results=None, output=None))
-    if args.run_vm:
-        from vm_acceptance import main as vm_main
-        vm_args = ["--iso", str(BUILD_ROOT / ISO_NAME), "--output-dir", str(BUILD_ROOT / "vm")]
-        if args.ui_test:
-            vm_args.append("--ui-test")
-        return vm_main(vm_args)
+    if args.run_vm or args.ui_test:
+        from qualify import main as qualify
+        return qualify(archive)
     return 0
 
 

@@ -444,7 +444,11 @@ def main(argv: list[str] | None = None, *, verified=None, workspace=None, reopen
             elif workspace:
                 report["workspace"] = workspace_cycle(base_url, workspace, serial, process, reopen)
         if boot_event:
-            time.sleep(3)
+            if not args.ui_test:
+                if not wait_for_event(serial, "idle_sample", process, 30):
+                    report["error"] = "no post-launch idle sample"
+            else:
+                time.sleep(3)
             report["qemu_end"] = process_metrics(process.pid)
             elapsed = time.monotonic() - started
             if "cpu_seconds" in report["qemu_end"]:
@@ -459,7 +463,9 @@ def main(argv: list[str] | None = None, *, verified=None, workspace=None, reopen
                 report["screenshot"] = str(screenshot)
             except OSError as error:
                 report["screenshot_error"] = str(error)
-        if process.poll() is None:
+        if process.poll() is not None:
+            report["error"] = f"QEMU exited prematurely with status {process.returncode}"
+        else:
             process.terminate()
             try:
                 process.wait(timeout=10)

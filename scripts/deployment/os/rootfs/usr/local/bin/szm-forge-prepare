@@ -27,11 +27,15 @@ fi
     --no-index --find-links=/tmp/szm-forge-wheelhouse --only-binary=:all: \
     -r "$APP_ROOT/cad_service/requirements.txt"
 "$CAD_VENV/bin/python" -m pip check
-PYTHONPATH="$APP_ROOT:$APP_ROOT/ai_service" "$CAD_VENV/bin/python" -m cad_service.capability
+as_forge() {
+    setpriv --reuid=forge --regid=forge --init-groups --no-new-privs \
+        env HOME=/home/forge USER=forge LOGNAME=forge "$@"
+}
+PYTHONPATH="$APP_ROOT:$APP_ROOT/ai_service" as_forge "$CAD_VENV/bin/python" -m cad_service.capability
 
 # The native executable must resolve every library in the target rootfs. Do
 # not hide missing libraries with host LD_LIBRARY_PATH or a development shim.
-ldd "$APP_ROOT/SZM_Forge" > /tmp/szm-forge-ldd.txt
+as_forge ldd "$APP_ROOT/SZM_Forge" > /tmp/szm-forge-ldd.txt
 cat /tmp/szm-forge-ldd.txt
 if grep -q 'not found' /tmp/szm-forge-ldd.txt; then
     echo 'Native Forge has unresolved target libraries.' >&2
@@ -41,7 +45,7 @@ fi
 # This mode performs no window creation and is safe in the build chroot.
 (
     cd /tmp
-    env -u SZM_UI_DEV -u SZM_UI_DIST -u SZM_NATIVE_WORKSHOP_UI SZM_UI_DIST="$APP_ROOT/ui" \
+    as_forge env -u SZM_UI_DEV -u SZM_UI_DIST -u SZM_NATIVE_WORKSHOP_UI SZM_UI_DIST="$APP_ROOT/ui" \
         "$APP_ROOT/SZM_Forge" --verify-bundle "$1"
 ) > /tmp/szm-forge-verify.json
 cat /tmp/szm-forge-verify.json

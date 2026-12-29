@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,6 +17,12 @@ from os_common import sha256_file, write_json
 def xorriso(iso: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["xorriso", "-indev", str(iso), *args],
                           capture_output=True, text=True, check=False)
+
+
+def validate_firmware_entries(output):
+    platforms = set(re.findall(r"El Torito boot img\s*:\s*\d+\s+(BIOS|UEFI)\s+y\s+", output))
+    if platforms != {"BIOS", "UEFI"}:
+        raise ValueError("missing bootable BIOS or UEFI El Torito entry")
 
 
 def validate_casper_uuid_binding(config: str, disk_uuid: str) -> str:
@@ -88,8 +95,7 @@ def verify(iso: Path, expected_sha256: str | None = None) -> dict:
         for token in ("filesystem.squashfs", "vmlinuz", "initrd"):
             if token not in output:
                 raise ValueError(f"ISO is missing casper/{token}")
-        if "El Torito" not in output and "boot" not in output.lower():
-            raise ValueError("ISO has no detectable El Torito boot record")
+        validate_firmware_entries(boot.stdout + boot.stderr)
         result["checks"].append({"name": "casper_and_el_torito", "passed": True})
         casper_uuid = verify_casper_uuid_binding(iso)
         result["checks"].append({"name": "casper_uuid_binding", "passed": True})

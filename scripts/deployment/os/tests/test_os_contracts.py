@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from os_common import branding, release_input, safe_relative, sha256_file, write_json
 from build import (assemble_hybrid_iso, build_live_payload, configure_live, enable_vm_network_service,
                    find_boot_file, normalize_casper_uuid, wheelhouse_for_archive)
-from verify_iso import validate_casper_uuid_binding
+from verify_iso import validate_casper_uuid_binding, validate_firmware_entries
 
 
 class OSContractTests(unittest.TestCase):
@@ -103,6 +103,14 @@ class OSContractTests(unittest.TestCase):
             with self.subTest(disk=invalid_disk), self.assertRaises(ValueError):
                 validate_casper_uuid_binding(config, invalid_disk)
 
+    def test_both_boot_records_must_be_bootable(self):
+        bios = "El Torito boot img :   1  BIOS  y   none"
+        efi = "El Torito boot img :   2  UEFI  y   none"
+        validate_firmware_entries(bios + "\n" + efi)
+        for value in (bios, efi, "", bios + efi.replace(" y ", " n ")):
+            with self.assertRaises(ValueError):
+                validate_firmware_entries(value)
+
     def test_grub_mkrescue_produces_the_hybrid_iso_without_isohybrid(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -111,7 +119,7 @@ class OSContractTests(unittest.TestCase):
             casper.mkdir(parents=True)
             (casper / "vmlinuz-6.8.0-40-generic").write_bytes(b"kernel")
             (casper / "initrd.img-6.8.0-40-generic").write_bytes(b"initrd")
-            (live / "binary/filesystem.squashfs").write_bytes(b"payload")
+            (casper / "filesystem.squashfs").write_bytes(b"payload")
             output = root / "candidate.hybrid.iso"
             brand = {
                 "OS_INTERNAL_ID": "szm-forge-live",
@@ -125,6 +133,10 @@ class OSContractTests(unittest.TestCase):
             commands = [call.args[0] for call in mocked_run.call_args_list]
             self.assertEqual(commands[0][:2], ["grub-mkrescue", "-o"])
             self.assertFalse(any(command[0] == "isohybrid" for command in commands))
+            manifest = (live / "iso-root/md5sum.txt").read_text()
+            self.assertIn("./casper/filesystem.squashfs", manifest)
+            self.assertNotIn("md5sum.txt", manifest)
+            self.assertTrue((live / "iso-root/casper/filesystem.squashfs").samefile(casper / "filesystem.squashfs"))
             grub_config = (live / "iso-root/boot/grub/grub.cfg").read_text(encoding="utf-8")
             self.assertEqual(validate_casper_uuid_binding(grub_config, medium_uuid), medium_uuid)
             self.assertEqual((live / "iso-root/.disk/casper-uuid-generic").read_text(encoding="utf-8"),

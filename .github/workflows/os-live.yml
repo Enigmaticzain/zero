@@ -118,6 +118,16 @@ jobs:
       - name: Qualify BIOS, OVMF, offline recovery and restricted UI across boots
         run: python3 -B scripts/deployment/os/qualify.py
 
+      - name: Verify evidence against the exact build
+        run: |
+          iso=build/os/szm-forge-live-x86_64-0.1.0-alpha.hybrid.iso
+          python3 -B scripts/deployment/os/audit.py build/os \
+            --revision "$GITHUB_SHA" --iso-sha256 "$(cut -d' ' -f1 "$iso.sha256")"
+
+      - name: Compare with the recorded baseline
+        if: always() && hashFiles('build/os/qualification.json') != ''
+        run: python3 -B scripts/deployment/os/compare.py build/os > build/os/performance.json
+
       - name: Preserve compact evidence even on failure
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # actions/upload-artifact v4

@@ -17,6 +17,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import posixpath
 import re
@@ -29,7 +30,10 @@ from typing import Any, Sequence
 REPO_ROOT = Path(__file__).resolve().parents[2]
 POLICY_PATH = REPO_ROOT / "security" / "security-policy.json"
 SEVERITY_ORDER = {"info": 0, "warning": 1, "error": 2}
+OS_LOCK = "scripts/deployment/os/wheels.json"
+OS_APPROVAL = "scripts/deployment/os/release.json"
 MANIFEST_PATTERNS = (
+    r"^scripts/deployment/os/(wheels|release)\.json$",
     r"(^|/)package-lock\.json$",
     r"(^|/)package\.json$",
     r"(^|/)requirements[^/]*\.txt$",
@@ -229,12 +233,44 @@ def diff_requirements(report: DiffReport, path: str, before: str | None, after: 
                 report.add("ADD012", "warning", path, f"new requirement is not exactly pinned: {line[:100]}")
 
 
+def check_os_dependencies(report: DiffReport, cwd: Path) -> None:
+    """Compare committed data only. Never import code from a proposed image."""
+    try:
+        raw = _show(report.head, OS_LOCK, cwd) or ""
+        pins = json.loads(raw)
+        app = json.loads(_show(report.head, OS_APPROVAL, cwd) or "")["application"]
+        if not isinstance(pins, list) or not pins or hashlib.sha256(raw.encode()).hexdigest() != app["wheels_sha256"]:
+            raise ValueError("missing or unapproved lock")
+        names = set()
+        for pin in pins:
+            filename = pin["name"]
+            if (not re.fullmatch(r"[A-Za-z0-9_]+-[0-9][A-Za-z0-9.+_]*-[A-Za-z0-9_.-]+\.whl", filename)
+                    or not re.fullmatch("[0-9a-f]{64}", pin["sha256"])
+                    or type(pin["bytes"]) is not int or pin["bytes"] <= 0):
+                raise ValueError("invalid wheel pin")
+            name = filename.split("-", 1)[0].lower()
+            if name in names:
+                raise ValueError("multiple wheels for the same target package")
+            names.add(name)
+        prior = json.loads(_show(report.base, OS_LOCK, cwd) or "[]")
+        for pin in pins:
+            if pin not in prior:
+                report.add("OS002", "info", OS_LOCK, f"Review {pin['name']} sha256={pin['sha256']}")
+        for pin in prior:
+            if pin not in pins:
+                report.add("OS003", "info", OS_LOCK, f"Removed {pin['name']}")
+    except (TypeError, ValueError, KeyError, IndexError):
+        report.add("OS001", "error", OS_LOCK, "missing, malformed, duplicate or unapproved Zero OS wheel lock")
+
+
 def build_report(base: str, head: str = "HEAD", cwd: Path = REPO_ROOT,
                  policy: dict[str, Any] | None = None) -> DiffReport:
     policy = policy or json.loads(POLICY_PATH.read_text(encoding="utf-8"))
     report = DiffReport(base=base, head=head)
     files = changed_manifests(base, head, cwd)
     report.files = files
+    if OS_LOCK in files or OS_APPROVAL in files:
+        check_os_dependencies(report, cwd)
     for path in files:
         base_name = posixpath.basename(path)
         before = _show(base, path, cwd)
