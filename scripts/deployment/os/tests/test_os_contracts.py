@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from os_common import branding, release_input, safe_relative, sha256_file, write_json
-from build import temporary_chroot_resolver
+from build import wheelhouse_for_archive
 
 
 class OSContractTests(unittest.TestCase):
@@ -39,20 +39,21 @@ class OSContractTests(unittest.TestCase):
             write_json(path, {"status": "passed"})
             self.assertEqual(path.stat().st_mode & 0o777, 0o644)
 
-    def test_chroot_resolver_is_temporary_and_restores_symlink(self):
+    def test_wheelhouse_must_match_application_archive(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            host = root / "host-resolv.conf"
-            host.write_text("nameserver 127.0.0.1\n", encoding="utf-8")
-            chroot = root / "chroot"
-            (chroot / "etc").mkdir(parents=True)
-            target = chroot / "etc/resolv.conf"
-            target.symlink_to("../run/systemd/resolve/stub-resolv.conf")
-            with temporary_chroot_resolver(chroot, host, "8.8.8.8"):
-                self.assertFalse(target.is_symlink())
-                self.assertEqual(target.read_text(encoding="utf-8"), "nameserver 8.8.8.8\n")
-            self.assertTrue(target.is_symlink())
-            self.assertEqual(target.readlink(), Path("../run/systemd/resolve/stub-resolv.conf"))
+            archive = root / "application.tar.gz"
+            archive.write_bytes(b"first archive")
+            wheelhouse = root / "wheelhouse"
+            wheelhouse.mkdir()
+            (wheelhouse / "demo.whl").write_bytes(b"wheel")
+            write_json(root / "wheelhouse-provenance.json", {
+                "application_archive_sha256": sha256_file(archive),
+            })
+            self.assertEqual(wheelhouse_for_archive(archive), wheelhouse)
+            archive.write_bytes(b"different archive")
+            with self.assertRaises(RuntimeError):
+                wheelhouse_for_archive(archive)
 
 
 if __name__ == "__main__":

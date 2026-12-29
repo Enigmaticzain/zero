@@ -15,7 +15,10 @@ export PYTHONDONTWRITEBYTECODE=1
 if [ ! -x "$CAD_VENV/bin/python" ]; then
     python3.12 -m venv "$CAD_VENV"
 fi
+# build.py supplies a verified, archive-bound wheelhouse at this path.
+# Never fall back to a network index while preparing the offline image.
 "$CAD_VENV/bin/python" -m pip install --disable-pip-version-check --no-cache-dir \
+    --no-index --find-links=/tmp/szm-forge-wheelhouse --only-binary=:all: \
     -r "$APP_ROOT/cad_service/requirements.txt"
 "$CAD_VENV/bin/python" -m pip check
 PYTHONPATH="$APP_ROOT:$APP_ROOT/ai_service" "$CAD_VENV/bin/python" -m cad_service.capability

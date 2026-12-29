@@ -16,11 +16,10 @@ Examples:
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
-import ipaddress
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -115,6 +114,47 @@ def _extract_zip_safely(archive: Path, destination: Path) -> None:
         bundle.extractall(destination)
 
 
+def download_cad_wheelhouse(requirements: Path, archive: Path, output: Path) -> Path:
+    """Download target-compatible wheels outside the network-isolated chroot."""
+    if not requirements.is_file():
+        raise RuntimeError(f"CAD requirements are missing: {requirements}")
+    if sys.version_info[:2] != (3, 12) or platform.machine() != "x86_64":
+        raise RuntimeError("CAD wheelhouse download requires host CPython 3.12 on x86_64")
+    wheelhouse = output / "wheelhouse"
+    if wheelhouse.exists():
+        shutil.rmtree(wheelhouse)
+    wheelhouse.mkdir(parents=True)
+    run([sys.executable, "-m", "pip", "download", "--disable-pip-version-check",
+         "--only-binary=:all:", "--dest", str(wheelhouse),
+         "--requirement", str(requirements)])
+    wheels = sorted(wheelhouse.glob("*.whl"))
+    if not wheels:
+        raise RuntimeError("pip downloaded no CAD wheels; target installation would require network access")
+    write_json(output / "wheelhouse-provenance.json", {
+        "schema": "szm-forge-os-wheelhouse/v1",
+        "application_archive_sha256": sha256_file(archive),
+        "requirements_sha256": sha256_file(requirements),
+        "target": "CPython 3.12, Linux x86_64",
+        "wheels": [{"name": path.name, "sha256": sha256_file(path),
+                    "bytes": path.stat().st_size} for path in wheels],
+    })
+    return wheelhouse
+
+
+def wheelhouse_for_archive(archive: Path) -> Path:
+    """Return only a wheelhouse whose provenance matches this exact archive."""
+    wheelhouse = archive.parent / "wheelhouse"
+    report = archive.parent / "wheelhouse-provenance.json"
+    if not wheelhouse.is_dir() or not report.is_file():
+        raise RuntimeError("CAD wheelhouse is missing; run download-application before image")
+    record = json.loads(report.read_text(encoding="utf-8"))
+    if record.get("application_archive_sha256") != sha256_file(archive):
+        raise RuntimeError("CAD wheelhouse does not match the selected application archive")
+    if not list(wheelhouse.glob("*.whl")):
+        raise RuntimeError("CAD wheelhouse is empty")
+    return wheelhouse
+
+
 def download_application(args: argparse.Namespace) -> Path:
     require(["gh", "python3"])
     release = release_input()
@@ -159,9 +199,11 @@ def download_application(args: argparse.Namespace) -> Path:
             raise RuntimeError(f"expected one portable application tarball, found {len(archives)}")
         archive = archives[0]
         report = output / "application-verification.json"
+        verified_root = Path(temporary) / "verified-payload" / "szm-forge"
         run([sys.executable, "-B", str(OS_DIR / "verify_application.py"),
              "--archive", str(archive), "--expected-commit", expected_commit,
              "--extract-dir", str(Path(temporary) / "verified-payload"), "--report", str(report)])
+        download_cad_wheelhouse(verified_root / "cad_service/requirements.txt", archive, output)
         verified = output / "szm-forge-linux-x86_64.tar.gz"
         shutil.copy2(archive, verified)
         sidecar = Path(str(archive) + ".sha256")
@@ -177,6 +219,8 @@ def download_application(args: argparse.Namespace) -> Path:
         "digest_scope": "GitHub Actions ZIP artifact; inner tarball is checked separately",
         "portable_archive": str(verified), "portable_archive_sha256": sha256_file(verified),
         "verification_report": str(output / "application-verification.json"),
+        "wheelhouse": str(output / "wheelhouse"),
+        "wheelhouse_provenance": str(output / "wheelhouse-provenance.json"),
     })
     print(verified)
     return verified
@@ -256,61 +300,8 @@ def configure_live(live: Path) -> None:
     shutil.copy2(OS_DIR / "config/package-lists/szm-forge.list.chroot", package_dir / "szm-forge.list.chroot")
 
 
-@contextmanager
-def temporary_chroot_resolver(chroot: Path, host_resolver: Path = Path("/etc/resolv.conf"),
-                              fallback_nameserver: str | None = None):
-    """Provide build-time DNS without retaining host networking in the image.
-
-    live-build can leave /etc/resolv.conf missing or as a systemd-resolved
-    symlink whose target is not running in a chroot. Replace it only for the
-    prepare command, and restore the original file type and bytes afterward.
-    """
-    target = chroot / "etc/resolv.conf"
-    if target.is_symlink():
-        original: tuple[str, str | bytes | None] = ("symlink", os.readlink(target))
-    elif target.exists():
-        original = ("file", target.read_bytes())
-    else:
-        original = ("missing", None)
-    try:
-        nameservers = []
-        for line in host_resolver.read_text(encoding="utf-8").splitlines():
-            fields = line.split()
-            if len(fields) < 2 or fields[0] != "nameserver":
-                continue
-            try:
-                address = ipaddress.ip_address(fields[1])
-            except ValueError:
-                continue
-            if not address.is_loopback:
-                nameservers.append(line)
-        if not nameservers:
-            # GitHub-hosted Azure runners commonly expose only a loopback
-            # systemd-resolved address on the host. That address is not a
-            # nameserver inside a chroot. Use Azure's virtual DNS for this
-            # build-only operation; callers can override it explicitly.
-            fallback = fallback_nameserver or os.environ.get(
-                "SZM_BUILD_DNS_SERVER", "168.63.129.16")
-            try:
-                ipaddress.ip_address(fallback)
-            except ValueError as error:
-                raise RuntimeError(f"invalid fallback nameserver: {fallback!r}") from error
-            nameservers = [f"nameserver {fallback}"]
-        if target.is_symlink() or target.exists():
-            target.unlink()
-        target.write_text("\n".join(nameservers) + "\n", encoding="utf-8")
-        yield
-    finally:
-        if target.is_symlink() or target.exists():
-            target.unlink()
-        kind, value = original
-        if kind == "symlink":
-            target.symlink_to(value)
-        elif kind == "file":
-            target.write_bytes(value)
-
-
-def prepare_chroot(chroot: Path, payload_root: Path, app_commit: str, os_commit: str) -> None:
+def prepare_chroot(chroot: Path, payload_root: Path, app_commit: str, os_commit: str,
+                   wheelhouse: Path) -> None:
     require_root()
     require(["chroot"])
     if not (payload_root / "SZM_Forge").is_file():
@@ -336,8 +327,15 @@ def prepare_chroot(chroot: Path, payload_root: Path, app_commit: str, os_commit:
         "session_storage": "temporary-overlay",
         "automatic_disk_installer": False,
     })
-    with temporary_chroot_resolver(chroot):
+    target_wheelhouse = chroot / "tmp/szm-forge-wheelhouse"
+    if target_wheelhouse.exists():
+        shutil.rmtree(target_wheelhouse)
+    shutil.copytree(wheelhouse, target_wheelhouse)
+    try:
         run(["chroot", str(chroot), "/usr/local/bin/szm-forge-prepare", app_commit])
+    finally:
+        # Wheels are build inputs, not runtime payload; do not ship them in the ISO.
+        shutil.rmtree(target_wheelhouse, ignore_errors=True)
 
 
 def find_boot_file(directory: Path, stem: str) -> Path:
@@ -407,6 +405,7 @@ def image_command(args: argparse.Namespace) -> Path:
     archive = args.app_archive.resolve() if args.app_archive else download_application(argparse.Namespace(
         run_id=None, commit=args.application_commit, artifact_digest=None,
         output_dir=BUILD_ROOT / "application"))
+    wheelhouse = wheelhouse_for_archive(archive)
     os_commit = git_commit()
     app_commit = args.application_commit or release_input()["application"]["commit"]
     BUILD_ROOT.mkdir(parents=True, exist_ok=True)
@@ -419,7 +418,7 @@ def image_command(args: argparse.Namespace) -> Path:
         configure_live(live)
         run(["lb", "bootstrap"], cwd=live)
         run(["lb", "chroot"], cwd=live)
-        prepare_chroot(live / "chroot", payload / "szm-forge", app_commit, os_commit)
+        prepare_chroot(live / "chroot", payload / "szm-forge", app_commit, os_commit, wheelhouse)
         run(["lb", "binary"], cwd=live)
         iso = assemble_hybrid_iso(live, BUILD_ROOT / ISO_NAME, branding())
     verification = json.loads((BUILD_ROOT / "application-verification.json").read_text(encoding="utf-8"))
