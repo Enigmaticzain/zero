@@ -1,0 +1,41 @@
+#!/bin/sh
+# Configure the single NIC only for the explicit QEMU UI-test boot.
+# This runs as root before the unprivileged Forge session starts. No default
+# route or DHCP client is installed, and ordinary live boots exit immediately.
+set -eu
+
+if ! grep -qE '(^|[[:space:]])forge_vm_test=1([[:space:]]|$)' /proc/cmdline 2>/dev/null; then
+    exit 0
+fi
+
+attempt=0
+selected=
+count=0
+while [ "$attempt" -lt 30 ]; do
+    selected=
+    count=0
+    for path in /sys/class/net/*; do
+        [ -e "$path" ] || continue
+        name=${path##*/}
+        [ "$name" = "lo" ] && continue
+        selected=$name
+        count=$((count + 1))
+    done
+    [ "$count" -eq 1 ] && break
+    [ "$count" -gt 1 ] && {
+        echo "szm-forge-vm-network: expected one QEMU NIC, found $count" >&2
+        exit 1
+    }
+    sleep 1
+    attempt=$((attempt + 1))
+done
+
+if [ "$count" -ne 1 ]; then
+    echo "szm-forge-vm-network: no QEMU NIC appeared within 30 seconds" >&2
+    exit 1
+fi
+
+# QEMU's user network uses 10.0.2.0/24 and its default hostfwd destination is
+# 10.0.2.15. Keep the guest isolated: no gateway, DNS server, or default route.
+ip link set "$selected" up
+ip addr replace 10.0.2.15/24 dev "$selected"

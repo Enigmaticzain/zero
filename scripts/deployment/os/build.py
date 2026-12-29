@@ -316,6 +316,15 @@ def configure_live(live: Path, casper_uuid: str | None = None) -> str:
     return casper_uuid
 
 
+def enable_vm_network_service(chroot: Path) -> None:
+    """Enable the root-boot helper; its script is a no-op without the test flag."""
+    link = chroot / "etc/systemd/system/multi-user.target.wants/szm-forge-vm-network.service"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.exists() or link.is_symlink():
+        link.unlink()
+    link.symlink_to("../szm-forge-vm-network.service")
+
+
 def prepare_chroot(chroot: Path, payload_root: Path, app_commit: str, os_commit: str,
                    wheelhouse: Path) -> None:
     require_root()
@@ -329,6 +338,7 @@ def prepare_chroot(chroot: Path, payload_root: Path, app_commit: str, os_commit:
         shutil.rmtree(target)
     shutil.copytree(payload_root, target, symlinks=False)
     shutil.copytree(OS_DIR / "rootfs", chroot, dirs_exist_ok=True)
+    enable_vm_network_service(chroot)
     brand = branding()
     write_json(chroot / "etc/szm-forge/branding.json", brand)
     write_json(chroot / "etc/szm-forge/os-release.json", {

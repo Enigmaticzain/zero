@@ -286,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
     ]
     if args.ui_test:
         command += [
-            "-netdev", f"user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:{host_port}-:8000",
+            "-netdev", f"user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:{host_port}-10.0.2.15:8000",
             "-device", "e1000,netdev=net0",
         ]
     else:

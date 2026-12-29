@@ -10,8 +10,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from os_common import branding, release_input, safe_relative, sha256_file, write_json
-from build import (assemble_hybrid_iso, build_live_payload, configure_live, find_boot_file,
-                   normalize_casper_uuid, wheelhouse_for_archive)
+from build import (assemble_hybrid_iso, build_live_payload, configure_live, enable_vm_network_service,
+                   find_boot_file, normalize_casper_uuid, wheelhouse_for_archive)
 from verify_iso import validate_casper_uuid_binding
 
 
@@ -143,6 +143,24 @@ class OSContractTests(unittest.TestCase):
             encoding="utf-8")
         self.assertIn('environment.setdefault("SZM_API_HOST", "127.0.0.1")', launcher)
         self.assertNotIn('environment["SZM_API_HOST"] = "127.0.0.1"', launcher)
+
+    def test_vm_network_helper_is_root_boot_test_only(self):
+        rootfs = Path(__file__).resolve().parents[1] / "rootfs"
+        helper = (rootfs / "usr/local/bin/szm-forge-vm-network").read_text(encoding="utf-8")
+        unit = (rootfs / "etc/systemd/system/szm-forge-vm-network.service").read_text(encoding="utf-8")
+        self.assertIn("forge_vm_test=1", helper)
+        self.assertIn("ip addr replace 10.0.2.15/24", helper)
+        self.assertIn("ExecStart=/usr/local/bin/szm-forge-vm-network", unit)
+        self.assertIn("WantedBy=multi-user.target", unit)
+        self.assertNotIn("dhclient", helper)
+
+    def test_vm_network_service_is_enabled_in_the_chroot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            chroot = Path(temporary)
+            enable_vm_network_service(chroot)
+            link = chroot / "etc/systemd/system/multi-user.target.wants/szm-forge-vm-network.service"
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(link.readlink(), Path("../szm-forge-vm-network.service"))
 
     def test_wheelhouse_must_match_application_archive(self):
         with tempfile.TemporaryDirectory() as temporary:

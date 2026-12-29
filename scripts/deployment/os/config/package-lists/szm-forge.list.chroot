@@ -38,5 +38,6 @@ python3.12-venv
 python3-tk
 procps
 util-linux
+iproute2
 curl
 ca-certificates
