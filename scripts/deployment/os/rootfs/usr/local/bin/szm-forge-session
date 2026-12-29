@@ -1,0 +1,59 @@
+#!/bin/sh
+# Minimal X11 session. There is intentionally no desktop panel or terminal.
+set -eu
+PROFILE_ROOT="${SZM_FORGE_PROFILE_DIR:-$HOME/.local/share/szm-forge-live}"
+export SZM_FORGE_PROFILE_DIR="$PROFILE_ROOT"
+export XDG_CONFIG_HOME="${SZM_XDG_CONFIG_HOME:-$PROFILE_ROOT/config}"
+export XDG_CACHE_HOME="${SZM_XDG_CACHE_HOME:-$PROFILE_ROOT/cache}"
+export XDG_DATA_HOME="${SZM_XDG_DATA_HOME:-$PROFILE_ROOT/data}"
+export SZM_FORGE_DATA_DIR="${SZM_FORGE_DATA_DIR:-$XDG_DATA_HOME/web-runtime}"
+export SZM_CAD_DOCUMENT_DIR="${SZM_CAD_DOCUMENT_DIR:-$PROFILE_ROOT/cad-documents}"
+export SZM_EXPORT_DIR="${SZM_EXPORT_DIR:-$PROFILE_ROOT/exports}"
+export SZM_MACHINE_DATA_DIR=/opt/szm-forge/current/machine_data
+export SZM_FORGE_ROOT=/opt/szm-forge/current
+export SZM_UI_DIST=/opt/szm-forge/current/ui
+export SZM_CAD_VENV_DIR=/opt/szm-forge/venvs/cad-exact
+export SZM_AI_VENV_DIR=/opt/szm-forge/venvs/ai
+export SZM_API_HOST=127.0.0.1
+export SZM_API_PORT=8000
+export PYTHONDONTWRITEBYTECODE=1
+if grep -q 'forge_vm_test=1' /proc/cmdline 2>/dev/null; then
+    # Only the explicit QEMU test entry enables this non-loopback bind. The
+    # host forward reaches the guest NIC; ordinary live boots stay loopback-only.
+    export SZM_API_HOST=0.0.0.0
+fi
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
+    XDG_RUNTIME_DIR="$PROFILE_ROOT/runtime"
+fi
+export XDG_RUNTIME_DIR
+mkdir -p "$PROFILE_ROOT" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" \
+    "$SZM_FORGE_DATA_DIR" "$SZM_CAD_DOCUMENT_DIR" "$SZM_EXPORT_DIR" "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+unset SZM_UI_DEV SZM_NATIVE_WORKSHOP_UI PYTHONPATH PYTHONHOME VIRTUAL_ENV NODE_PATH
+if grep -q 'forge_acceptance=1' /proc/cmdline 2>/dev/null; then
+    export SZM_FORGE_ACCEPTANCE=1
+fi
+if grep -q 'forge_recovery=1' /proc/cmdline 2>/dev/null; then
+    export SZM_FORGE_RECOVERY=1
+fi
+if [ "${SZM_FORCE_SOFTWARE:-0}" = 1 ] || [ ! -d /dev/dri ]; then
+    export LIBGL_ALWAYS_SOFTWARE=1
+fi
+
+# The serial diagnostics entry point is headless by design. Normal mode gets
+# only the minimal window manager and the direct Forge session.
+if [ "${SZM_FORGE_ACCEPTANCE:-0}" = 1 ]; then
+    exec python3 /usr/local/lib/szm-forge/forge_shell.py
+fi
+
+matchbox-window-manager -use_titlebar no >"$PROFILE_ROOT/window-manager.log" 2>&1 &
+WM_PID=$!
+cleanup() {
+    trap - EXIT INT TERM
+    kill -TERM "$WM_PID" 2>/dev/null || true
+    wait "$WM_PID" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+python3 /usr/local/lib/szm-forge/forge_shell.py

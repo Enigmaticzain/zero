@@ -1,0 +1,50 @@
+#!/bin/sh
+# Run inside the live-build chroot as root. No host directories are mounted.
+set -eu
+APP_ROOT="${SZM_APP_ROOT:-/opt/szm-forge/current}"
+VENV_ROOT=/opt/szm-forge/venvs
+CAD_VENV="$VENV_ROOT/cad-exact"
+
+if ! id forge >/dev/null 2>&1; then
+    useradd --create-home --shell /bin/bash forge
+fi
+# Structured VM evidence is written by the unprivileged session to ttyS0.
+# A dedicated group avoids making the serial device world-writable.
+if ! getent group szm-forge-serial >/dev/null 2>&1; then
+    groupadd --system szm-forge-serial
+fi
+usermod -a -G szm-forge-serial forge
+mkdir -p "$VENV_ROOT" /var/log/szm-forge
+chmod 755 /var/log/szm-forge
+export PYTHONDONTWRITEBYTECODE=1
+
+if [ ! -x "$CAD_VENV/bin/python" ]; then
+    python3.12 -m venv "$CAD_VENV"
+fi
+# build.py supplies a verified, archive-bound wheelhouse at this path.
+# Never fall back to a network index while preparing the offline image.
+"$CAD_VENV/bin/python" -m pip install --disable-pip-version-check --no-cache-dir \
+    --no-index --find-links=/tmp/szm-forge-wheelhouse --only-binary=:all: \
+    -r "$APP_ROOT/cad_service/requirements.txt"
+"$CAD_VENV/bin/python" -m pip check
+PYTHONPATH="$APP_ROOT:$APP_ROOT/ai_service" "$CAD_VENV/bin/python" -m cad_service.capability
+
+# The native executable must resolve every library in the target rootfs. Do
+# not hide missing libraries with host LD_LIBRARY_PATH or a development shim.
+ldd "$APP_ROOT/SZM_Forge" > /tmp/szm-forge-ldd.txt
+cat /tmp/szm-forge-ldd.txt
+if grep -q 'not found' /tmp/szm-forge-ldd.txt; then
+    echo 'Native Forge has unresolved target libraries.' >&2
+    exit 1
+fi
+
+# This mode performs no window creation and is safe in the build chroot.
+(
+    cd /tmp
+    env -u SZM_UI_DEV -u SZM_UI_DIST -u SZM_NATIVE_WORKSHOP_UI SZM_UI_DIST="$APP_ROOT/ui" \
+        "$APP_ROOT/SZM_Forge" --verify-bundle "$1"
+) > /tmp/szm-forge-verify.json
+cat /tmp/szm-forge-verify.json
+
+rm -rf /root/.cache/pip /var/lib/apt/lists/*
+echo 'Forge payload, exact CAD runtime and target library closure verified in chroot.'

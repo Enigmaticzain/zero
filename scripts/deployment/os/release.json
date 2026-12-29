@@ -1,0 +1,19 @@
+{
+  "schema": "szm-forge-os-release-input/v1",
+  "os_version": "0.1.0-alpha",
+  "release_channel": "alpha",
+  "architecture": "x86_64",
+  "base": {
+    "mode": "ubuntu",
+    "distribution": "noble",
+    "reason": "Reuse the verified Ubuntu 24.04 native executable and Python 3.12 exact-CAD runtime; do not claim Debian compatibility before rebuilding and qualifying both."
+  },
+  "application": {
+    "run_id": 52430987941,
+    "run_url": "https://github.com/Enigmaticzain/szm_forge/actions/runs/52430987941",
+    "commit": "a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31",
+    "artifact_name": "szm-forge-linux-x86_64",
+    "artifact_digest": "sha256:36cd1cab9ce77c77e5625089211469c84c04adfcea4bb99112791c8c5eed0662",
+    "selection": "Latest successful full-build run inspected for this initial candidate; identity and digest are checked again during every OS build."
+  }
+}

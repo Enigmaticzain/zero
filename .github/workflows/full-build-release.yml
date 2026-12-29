@@ -1,0 +1,594 @@
+name: Full App Build & Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch/tag/SHA to build (leave empty to build the workflow branch)"
+        required: false
+        default: ""
+      merge_ref:
+        description: "Optional secondary integration branch to merge in a temporary build"
+        required: false
+        default: ""
+      run_tests:
+        description: "Run C++, Vitest, Jest, and Python verification tests"
+        type: boolean
+        required: false
+        default: true
+      build_appimage:
+        description: "Also package standalone desktop AppImage"
+        type: boolean
+        required: false
+        default: true
+  push:
+    branches:
+      - main
+      - "arena/**"
+      - "integration/**"
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: full-build-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}-${{ inputs.ref || 'default' }}
+  cancel-in-progress: true
+
+jobs:
+  security-gate:
+    name: Security gate (release)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Read-only: the release gate must never hold write credentials. The same
+    # checks run on every pull request via .github/workflows/security-gate.yml.
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # actions/checkout v4 (SHA-pinned)
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/codes/
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # actions/setup-python v5 (SHA-pinned)
+        with:
+          python-version: '3.12'
+
+      - name: Install the workflow parser only
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install 'pyyaml==6.0.2'
+
+      - name: Repository security policy
+        run: python3 scripts/security/security_check.py scan --fail-on error
+
+      - name: Security regression tests
+        run: python3 -m unittest discover -s tests/security -p 'test_*.py' -v
+
+  build-full-app:
+    name: Build Full App (Linux x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # actions/checkout v4 (SHA-pinned)
+        with:
+          persist-credentials: false  # least privilege: CI never pushes
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: ${{ inputs.merge_ref != '' && '0' || '1' }}
+          submodules: false
+
+      - name: Merge secondary branch (optional)
+        if: github.event_name == 'workflow_dispatch' && inputs.merge_ref != ''
+        env:
+          MERGE_REF: ${{ inputs.merge_ref }}
+        run: |
+          if [[ "$MERGE_REF" == refs/* ]] || ! git check-ref-format "refs/heads/$MERGE_REF"; then
+            echo "::error::merge_ref must be a valid branch name"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags origin "refs/heads/$MERGE_REF:refs/remotes/origin/forge-build-input"
+          git merge --no-edit refs/remotes/origin/forge-build-input
+
+      - name: Prepare pinned external C++ dependencies (gitlinks)
+        run: |
+          git submodule update --init --depth 1 external/glfw external/imgui
+          GLFW_PIN="$(git ls-tree HEAD external/glfw | awk '{print $3}')"
+          IMGUI_PIN="$(git ls-tree HEAD external/imgui | awk '{print $3}')"
+          test "$(git -C external/glfw rev-parse HEAD)" = "$GLFW_PIN"
+          test "$(git -C external/imgui rev-parse HEAD)" = "$IMGUI_PIN"
+          if [ ! -f external/entt/single_include/entt/entt.hpp ]; then
+            echo "::error::Pinned EnTT tree is missing from the checkout"
+            exit 1
+          fi
+
+      - name: Install system build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ pkg-config rsync file desktop-file-utils libbz2-dev \
+            imagemagick \
+            libeigen3-dev libglm-dev libgl1-mesa-dev libglu1-mesa-dev \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxxf86vm-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libcurl4-openssl-dev curl xvfb xauth
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # actions/setup-node v4 (SHA-pinned)
+        with:
+          node-version: "22"
+
+      - name: Pin reproducible build time from the commit (11B D4 / 11.022)
+        # build-identity.ts stamps buildTime into build-info.json and the
+        # bundle; without a pinned epoch the declared UI digest changes
+        # with the runner wall clock for byte-identical sources. The commit
+        # timestamp makes the digest reproducible from the revision.
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+      - name: Build webui Dashboard into the build tree
+        working-directory: webui
+        run: |
+          npm ci
+          npm run build -- --outDir "$GITHUB_WORKSPACE/build-final/webui" --emptyOutDir
+
+      - name: Build and test new ui (Workshop 3D)
+        working-directory: "new ui"
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+        run: |
+          npm ci
+          npm run build -- --outDir "$GITHUB_WORKSPACE/build-final/ui" --emptyOutDir
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}" = "true" ]; then
+            npm test
+            npx playwright install --with-deps chromium
+            python3.12 -m venv "$RUNNER_TEMP/ui-cad"
+            "$RUNNER_TEMP/ui-cad/bin/python" -m pip install -r ../cad_service/requirements-mesh-test.txt
+            SZM_CAD_TEST_PYTHON="$RUNNER_TEMP/ui-cad/bin/python" SZM_REQUIRE_MESH=1 bash ../scripts/with_cad_service.sh npm run test:e2e -- --retries=0
+          fi
+
+      - name: Install and test webui/backend
+        working-directory: webui/backend
+        run: |
+          npm ci
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}" = "true" ]; then
+            npm test -- --passWithNoTests
+          fi
+
+      - name: Set up Python 3.12 & verify AI / CAD services
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # actions/setup-python v5 (SHA-pinned)
+        with:
+          python-version: "3.12"
+      - name: Verify Python services and isolated CAD backends
+        env:
+          PIP_DISABLE_PIP_VERSION_CHECK: "1"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install fastapi uvicorn pydantic python-multipart numpy scipy networkx trimesh shapely manifold3d requests httpx pytest
+          PYTHONPATH="${{ github.workspace }}:${{ github.workspace }}/ai_service" python -c "
+          import cad_service.main as cad
+          print('CI CAD fallback:', cad.KERNEL, cad._KERNEL_DETAIL)
+          import ai_service.main as ai
+          print('CI AI routes:', len(ai.app.routes))
+          "
+          python -B -m unittest scripts.test_workshop_identity
+          python -m pytest tests/test_package_runtime_manifest.py tests/test_prune_node_runtime.py tests/test_install_desktop_linux.py -q --tb=short
+
+          # Keep the pinned AI runtime separate from the exact CAD venv. Their
+          # FastAPI/NumPy pins differ; no environment may silently mix them.
+          python -m venv "$RUNNER_TEMP/ai-runtime"
+          "$RUNNER_TEMP/ai-runtime/bin/python" -m pip install -r ai_service/requirements/base.txt
+          "$RUNNER_TEMP/ai-runtime/bin/python" -m pip check
+          PYTHONPATH="${{ github.workspace }}:${{ github.workspace }}/ai_service" \
+            "$RUNNER_TEMP/ai-runtime/bin/python" -c "import ai_service.main as ai; print('Pinned AI routes:', len(ai.app.routes))"
+
+          python -m venv "$RUNNER_TEMP/cad-exact"
+          "$RUNNER_TEMP/cad-exact/bin/python" -m pip install -r cad_service/requirements-test.txt pytest
+          "$RUNNER_TEMP/cad-exact/bin/python" -m pip check
+          PYTHONPATH="${{ github.workspace }}:${{ github.workspace }}/ai_service" \
+            "$RUNNER_TEMP/cad-exact/bin/python" -m cad_service.capability
+          "$RUNNER_TEMP/cad-exact/bin/python" -c "import importlib.metadata as m; print('Exact CAD:', m.version('cadquery'), m.version('cadquery-ocp'))"
+
+          python -m venv "$RUNNER_TEMP/cad-mesh"
+          "$RUNNER_TEMP/cad-mesh/bin/python" -m pip install -r cad_service/requirements-mesh-test.txt pytest
+          "$RUNNER_TEMP/cad-mesh/bin/python" -m pip check
+          "$RUNNER_TEMP/cad-mesh/bin/python" -c "import cad_service.main as cad; assert not cad.STEP_CAPABLE; print('Mesh CAD:', cad.KERNEL, cad._KERNEL_DETAIL)"
+
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}" = "true" ]; then
+            if [ ! -d ai_service/tests ]; then
+              echo "::error::AI service test suite is missing"
+              exit 1
+            fi
+            PYTHONPATH="${{ github.workspace }}/ai_service" python -m pytest ai_service/tests -q --tb=short
+            CAD_TESTS="tests/test_plate_extrusion.py tests/test_sketch_plate_013.py tests/test_cad_document_persistence.py tests/test_cad_document_schema_migration.py tests/test_cad_service_contract.py tests/test_cad_thread_contract.py tests/test_cad_catalog_contract.py tests/test_exact_primitive_exports.py"
+            PYTHONPATH="${{ github.workspace }}:${{ github.workspace }}/ai_service" SZM_CAD_DOCUMENT_DIR="$RUNNER_TEMP/cad-documents-exact" \
+              "$RUNNER_TEMP/cad-exact/bin/python" -m pytest $CAD_TESTS -q --tb=short
+            PYTHONPATH="${{ github.workspace }}:${{ github.workspace }}/ai_service" SZM_CAD_DOCUMENT_DIR="$RUNNER_TEMP/cad-documents-mesh" \
+              "$RUNNER_TEMP/cad-mesh/bin/python" -m pytest $CAD_TESTS -q --tb=short
+          else
+            echo "::notice::AI/CAD service tests skipped by workflow_dispatch input run_tests=false"
+          fi
+
+      - name: Configure C++ full desktop build
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+        run: |
+          # Ubuntu releases without bzip2.pc use this tracked pkg-config shim;
+          # libbz2-dev itself is installed above. No private host shim is needed.
+          PKG_CONFIG_PATH="$GITHUB_WORKSPACE/cmake/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+            cmake -S . -B build-final -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DSZM_BUILD_FULL_DESKTOP=ON \
+              -DSZM_BUILD_WEBUI=ON \
+              -DSZM_USE_REACT_WEBVIEW=ON \
+              -DSZM_ENABLE_THREEJS_INTEGRATION=ON \
+              -DSZM_ENABLE_ENTT_ECS=ON \
+              -DSZM_ENABLE_FASTAPI_SERVER=ON \
+              -DSZM_ENABLE_BULLET_BACKEND=OFF \
+              -DBUILD_TESTING=ON
+
+      - name: Build C++ SZM_Forge & tests
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+        run: cmake --build build-final --parallel 2
+
+      - name: Run C++ CTest suite
+        if: github.event_name != 'workflow_dispatch' || inputs.run_tests
+        run: ctest --test-dir build-final --output-on-failure
+
+      - name: Smoke launch the full desktop application
+        if: github.event_name != 'workflow_dispatch' || inputs.run_tests
+        shell: bash
+        env:
+          SZM_CAD_TEST_PYTHON: ${{ runner.temp }}/cad-exact/bin/python
+          SZM_REQUIRE_EXACT: "1"
+          SZM_SMOKE_TMP_DIR: ${{ runner.temp }}
+        run: bash ./scripts/smoke_desktop_linux.sh build-final/SZM_Forge 2>&1 | tee "${{ runner.temp }}/desktop-smoke-binary.log"
+      - name: Report skipped desktop smoke
+        if: github.event_name == 'workflow_dispatch' && !inputs.run_tests
+        run: echo "::notice::Desktop launch smoke was skipped by workflow_dispatch input run_tests=false"
+
+      - name: Package full-app bundle (.tar.gz)
+        run: bash ./scripts/package_bundle.sh --build-dir build-final --output-dir dist
+
+      - name: Smoke extracted portable tarball web stack
+        if: github.event_name != 'workflow_dispatch' || inputs.run_tests
+        env:
+          SZM_CAD_TEST_PYTHON: ${{ runner.temp }}/cad-exact/bin/python
+          SZM_REQUIRE_EXACT: "1"
+          SZM_SMOKE_TMP_DIR: ${{ runner.temp }}
+          SZM_CAD_VENV_DIR: ${{ runner.temp }}/cad-exact
+          SZM_AI_VENV_DIR: ${{ runner.temp }}/ai-runtime
+          SZM_MESH_PYTHON: ${{ runner.temp }}/cad-mesh/bin/python
+          SZM_PYTHON_BIN: python3.12
+          SZM_WEB_HOST: 127.0.0.1
+        run: bash ./scripts/smoke_packaged_web.sh dist/szm-forge-linux-x86_64.tar.gz
+
+      - name: Package desktop AppImage (optional)
+        if: github.event_name != 'workflow_dispatch' || inputs.build_appimage
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/szm_forge/ui AppDir/usr/share/szm_forge/data/knowledge AppDir/usr/share/szm_forge/machine_data AppDir/usr/share/szm_forge/assets AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp build-final/SZM_Forge AppDir/usr/bin/SZM_Forge
+          # The UI CMake built for this binary (with build-info.json); the
+          # executable resolves ../share/szm_forge/ui relative to usr/bin.
+          cp -a build-final/ui/. AppDir/usr/share/szm_forge/ui/
+          python3 -B scripts/write_workshop_identity.py build-final/ui AppDir/usr/share/szm_forge "$(git rev-parse HEAD)"
+          cp -a data/knowledge/. AppDir/usr/share/szm_forge/data/knowledge/
+          cp -a assets/. AppDir/usr/share/szm_forge/assets/
+          cp machine_data/sample_cnc_mill.json machine_data/sample_cnc_mill_compact.json machine_data/sample_robot_arm.json machine_data/README.md AppDir/usr/share/szm_forge/machine_data/
+          cp szm-forge.desktop AppDir/usr/share/applications/szm-forge.desktop
+          sed -i 's|Exec=.*|Exec=SZM_Forge|g; s|Icon=.*|Icon=szm-forge|g' AppDir/usr/share/applications/szm-forge.desktop
+          ICON_SOURCE=""
+          if [ -f assets/icon.png ]; then
+            ICON_SOURCE=assets/icon.png
+          elif [ -f assets/splash/szm_forge_logo.png ]; then
+            ICON_SOURCE=assets/splash/szm_forge_logo.png
+          else
+            echo "::error::No SZM Forge icon source is available for the AppImage."
+            exit 1
+          fi
+          ICON_PATH=AppDir/usr/share/icons/hicolor/256x256/apps/szm-forge.png
+          convert "$ICON_SOURCE" -resize 256x256 -background none -gravity center -extent 256x256 "$ICON_PATH"
+          test "$(identify -format '%wx%h' "$ICON_PATH")" = "256x256"
+          # Pinned release: update the tag and its SHA-256 together.
+          wget -q -O linuxdeploy-x86_64.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+          echo "c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d  linuxdeploy-x86_64.AppImage" | sha256sum -c -
+          chmod +x linuxdeploy-x86_64.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir \
+            -d AppDir/usr/share/applications/szm-forge.desktop \
+            -i "$ICON_PATH" \
+            --output appimage
+          mv SZM_Forge*.AppImage dist/SZM_Forge-x86_64.AppImage
+
+      - name: Smoke launch packaged AppImage
+        if: github.event_name != 'workflow_dispatch' || (inputs.run_tests && inputs.build_appimage)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          SZM_CAD_TEST_PYTHON: ${{ runner.temp }}/cad-exact/bin/python
+          SZM_REQUIRE_EXACT: "1"
+          SZM_SMOKE_TMP_DIR: ${{ runner.temp }}
+          SZM_SMOKE_BENCH_OUT: ${{ runner.temp }}/szm-forge-bench
+          SZM_SMOKE_BENCH_ENFORCE: "1"
+          SZM_SMOKE_ARTIFACT_REVISION: ${{ github.sha }}
+        shell: bash
+        run: bash ./scripts/smoke_desktop_linux.sh dist/SZM_Forge-x86_64.AppImage 2>&1 | tee "${{ runner.temp }}/desktop-smoke-appimage.log"
+      - name: Report skipped packaged AppImage smoke
+        if: github.event_name == 'workflow_dispatch' && inputs.build_appimage && !inputs.run_tests
+        run: echo "::notice::Packaged AppImage launch smoke was skipped because workflow_dispatch input run_tests=false"
+
+      - name: Annotate smoke failure details
+        if: failure()
+        env:
+          SMOKE_LOG_DIR: ${{ runner.temp }}
+        run: |
+          shopt -s nullglob
+          logs=("$SMOKE_LOG_DIR"/desktop-smoke-*.log)
+          if [ "${#logs[@]}" -eq 0 ]; then
+            echo "::error title=Smoke failure::Smoke failed before producing a log"
+            exit 0
+          fi
+          for log in "${logs[@]}"; do
+            echo "::group::$(basename "$log") (tail)"
+            tail -n 200 "$log"
+            echo "::endgroup::"
+            # GitHub truncates annotations at 4096 bytes. Preserve the failure at the tail.
+            message=$(tail -c 3400 "$log" | tr '\n' '|')
+            echo "::error title=$(basename "$log") tail::$message"
+          done
+
+      - name: Benchmark regression gate control (deliberate failure required)
+        if: always() && (github.event_name != 'workflow_dispatch' || (inputs.run_tests && inputs.build_appimage))
+        env:
+          BENCH_JSON: ${{ runner.temp }}/szm-forge-bench/bench.json
+        run: |
+          if [ ! -f "$BENCH_JSON" ]; then
+            echo "::error::bench.json was not produced by the AppImage benchmark smoke"
+            exit 1
+          fi
+          if SZM_SMOKE_BENCH_MAX_COLD_MS=1 bash ./scripts/smoke_desktop_linux.sh --bench-gate "$BENCH_JSON"; then
+            echo "::error::Gate control passed under a deliberately impossible cold-start budget; the regression gate is not enforcing"
+            exit 1
+          fi
+          echo "::notice::Gate control failed as required under a deliberately impossible budget"
+          bash ./scripts/smoke_desktop_linux.sh --bench-gate "$BENCH_JSON"
+
+      - name: Publish benchmark summary (Checks annotation)
+        if: always() && (github.event_name != 'workflow_dispatch' || (inputs.run_tests && inputs.build_appimage))
+        env:
+          BENCH_JSON: ${{ runner.temp }}/szm-forge-bench/bench.json
+        run: |
+          if [ ! -f "$BENCH_JSON" ]; then
+            echo "::notice title=SZM resource bench::bench.json not present"
+            exit 0
+          fi
+          python3 - "$BENCH_JSON" <<'PY'
+          import json
+          import sys
+
+          bench = json.load(open(sys.argv[1], encoding="utf-8"))
+          st = bench.get("startup") or {}
+          mem = bench.get("memory") or {}
+          fr = bench.get("frames") or {}
+          wl = bench.get("workloads") or {}
+          net = bench.get("network") or {}
+          mach = bench.get("machine") or {}
+          art = bench.get("artifact") or {}
+          limits = bench.get("thresholds") or {}
+          plate = wl.get("plate") or {}
+          pattern = wl.get("pattern") or {}
+          cancel = wl.get("cancel") or {}
+          fea = wl.get("fea_unavailable") or {}
+          fixture = bench.get("fixture") or {}
+          ui = bench.get("ui_probe") or {}
+
+
+          def fmt(value):
+              if value is None:
+                  return "none"
+              if isinstance(value, float):
+                  return f"{value:g}"
+              return str(value)
+
+
+          def frame_block(name):
+              data = fr.get(name) or {}
+              return (
+                  f"{name}_p50={fmt(data.get('p50_ms'))}"
+                  f"/p95={fmt(data.get('p95_ms'))}"
+                  f"/max={fmt(data.get('max_ms'))}"
+              )
+
+
+          parts = [
+              f"cold_ms={fmt(st.get('cold_ready_ms'))}",
+              f"warm_ms={fmt(st.get('warm_ready_ms'))}",
+              f"shutdown_cold_ms={fmt(st.get('shutdown_cold_ms'))}",
+              f"shutdown_warm_ms={fmt(st.get('shutdown_warm_ms'))}",
+              f"warm_readback_ms={fmt(st.get('warm_project_readback_ms'))}",
+              f"ui_cold_ms={fmt(st.get('ui_cold_ready_ms'))}",
+              f"ui_reopen_ms={fmt(st.get('ui_reopen_ready_ms'))}",
+              f"app_peak_mb={fmt(mem.get('peak_app_rss_mb'))}",
+              f"app_hwm_mb={fmt(mem.get('peak_app_vmrss_high_water_mb'))}",
+              f"app_idle_mb={fmt(mem.get('idle_app_rss_mb'))}",
+              f"app_steady_mb={fmt(mem.get('steady_app_rss_mb'))}",
+              f"tree_peak_mb={fmt(mem.get('peak_process_tree_rss_mb'))}",
+              f"browser_peak_mb={fmt(mem.get('peak_browser_rss_mb'))}",
+              f"app_cpu_s={fmt(mem.get('app_cpu_seconds'))}",
+              frame_block("idle"),
+              frame_block("scene"),
+              f"plate_total_ms={fmt(plate.get('total_ms'))}",
+              f"plate_volume_m3={fmt(plate.get('volume_m3'))}",
+              f"pattern_n={fmt(pattern.get('count'))}",
+              f"pattern_total_ms={fmt(pattern.get('total_ms'))}",
+              f"pattern_extrude_med_ms={fmt(pattern.get('extrude_ms_median'))}",
+              f"cancel_latency_ms={fmt(cancel.get('latency_ms'))}",
+              f"cancel_accept_ms={fmt(cancel.get('accept_ms'))}",
+              f"fea_http={fmt(fea.get('http_status'))}",
+              f"fixture_new_b={fmt(((fixture.get('project') or {}).get('project_new') or {}).get('bytes'))}",
+              f"fixture_load_b={fmt(((fixture.get('project') or {}).get('project_load') or {}).get('bytes'))}",
+              f"fixture_ui_b={fmt((fixture.get('ui_snapshot') or {}).get('bytes'))}",
+              f"fixture_restored={fmt(ui.get('fixture_restored'))}",
+              f"network={fmt(net.get('isolation'))}",
+              f"external_ifaces={net.get('external_interfaces')}",
+              f"machine={mach.get('cpu_model')} x{mach.get('cpu_cores')}"
+              f" ram_gb={round((mach.get('ram_bytes') or 0) / 2**30, 1)}"
+              f" os={mach.get('os')}",
+              f"artifact_mb={round((art.get('size_bytes') or 0) / 2**20, 1)}"
+              f" artifact_sha={(art.get('sha256') or 'none')[:12]}",
+              f"limits=cold:{limits.get('cold_ready_ms')}"
+              f"/warm:{limits.get('warm_ready_ms')}"
+              f"/peak:{limits.get('app_peak_rss_mb')}"
+              f"/frame:{limits.get('frame_p95_ms')}"
+              f"/cancel:{limits.get('cancel_latency_ms')}"
+              f"/pattern:{limits.get('pattern_total_ms')}",
+              f"revision={bench.get('revision')}",
+              f"all_checks_ok={bench.get('all_checks_ok')}",
+          ]
+          print(f"::notice title=SZM resource bench::{' '.join(parts)}")
+          PY
+
+      - name: Upload desktop resource benchmark
+        if: always() && (github.event_name != 'workflow_dispatch' || (inputs.run_tests && inputs.build_appimage))
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # actions/upload-artifact v4 (SHA-pinned)
+        with:
+          name: szm-forge-resource-bench
+          path: ${{ runner.temp }}/szm-forge-bench/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload build artifacts
+        id: package_upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # actions/upload-artifact v4 (SHA-pinned)
+        with:
+          name: szm-forge-linux-x86_64
+          path: dist/*
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Retrieve uploaded package for an isolated installation
+        if: github.event_name != 'workflow_dispatch' || inputs.run_tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.package_upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.package_upload.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          archive="$RUNNER_TEMP/szm-upload.zip"
+          endpoint="repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
+          # Upload metadata can take a few seconds to become visible.
+          # Retry only the exact artifact, never another run or local dist.
+          verified=false
+          for delay in 0 2 4 8 16 32; do
+            sleep "$delay"
+            if gh api "$endpoint" > "$RUNNER_TEMP/szm-upload.json" &&
+               jq -e --arg id "$ARTIFACT_ID" --arg run "$GITHUB_RUN_ID" --arg digest "sha256:$ARTIFACT_DIGEST" '
+                 (.id|tostring) == $id and (.workflow_run.id|tostring) == $run and
+                 .digest == $digest and .expired == false
+               ' "$RUNNER_TEMP/szm-upload.json" >/dev/null &&
+               gh api "$endpoint/zip" > "$archive" &&
+               printf '%s  %s\n' "$ARTIFACT_DIGEST" "$archive" | sha256sum -c -; then
+              verified=true
+              break
+            fi
+          done
+          [[ "$verified" == true ]] || { echo "::error::Exact uploaded artifact retrieval or integrity verification failed"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/szm-download"
+          unzip -q "$archive" -d "$RUNNER_TEMP/szm-download"
+
+      - name: Compare downloaded files and verify reinstall and rollback
+        if: github.event_name != 'workflow_dispatch' || inputs.run_tests
+        run: |
+          set -euo pipefail
+          for file in dist/*; do
+            cmp -- "$file" "$RUNNER_TEMP/szm-download/${file##*/}"
+            sha256sum "$file"
+          done
+          tested_sha="$(git rev-parse HEAD)"
+          declared="$(python3 -B scripts/verify_workshop_identity.py --print-declared-digest build-final/ui)"
+          echo "::notice title=Workshop identity::commit=$tested_sha ui_sha256_tree_v1=$declared"
+          python3 -B scripts/verify_workshop_identity.py --candidate-sha "$tested_sha" \
+            --build-id "$tested_sha" --declared-ui-digest "$declared" \
+            --extract-dir "$RUNNER_TEMP/szm-identity" \
+            --package "$RUNNER_TEMP/szm-download/szm-forge-linux-x86_64.tar.gz" --json
+          bash scripts/smoke_downloaded_release.sh \
+            "$RUNNER_TEMP/szm-download/szm-forge-linux-x86_64.tar.gz" "$(git rev-parse HEAD)"
+
+      - name: Seal release manifest and artefact inventory
+        run: |
+          set -euo pipefail
+          python3 scripts/security/release_integrity.py seal dist "$RUNNER_TEMP/szm-sealed" \
+            --build-id "$GITHUB_SHA" --commit "$(git rev-parse HEAD)"
+          python3 scripts/security/release_integrity.py verify dist "$RUNNER_TEMP/szm-sealed"
+
+      - name: Upload release manifest and inventory
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # actions/upload-artifact v4 (SHA-pinned)
+        with:
+          name: szm-release-manifest
+          path: ${{ runner.temp }}/szm-sealed/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload test and smoke diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # actions/upload-artifact v4 (SHA-pinned)
+        with:
+          name: full-build-diagnostics
+          path: |
+            new ui/playwright-report/
+            new ui/test-results/
+            ${{ runner.temp }}/szm-forge-smoke.*/app.log
+            ${{ runner.temp }}/szm-forge-smoke.*/cad-sidecar.log
+            ${{ runner.temp }}/szm-forge-smoke.*/playwright-results/
+          if-no-files-found: ignore
+
+  publish-release:
+    name: Publish verified tag release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build-full-app, security-gate]
+    runs-on: ubuntu-24.04
+    # Protected environment: signing/release authority is separated from the
+    # untrusted build job. Protection rules (required reviewers, tag pattern,
+    # restrict to main) are owner-configured; see
+    # docs/security/ADMIN_SETUP_CHECKLIST.md.
+    environment:
+      name: release
+      url: https://github.com/${{ github.repository }}/releases
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Download verified build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # actions/download-artifact v4 (SHA-pinned)
+        with:
+          name: szm-forge-linux-x86_64
+          path: dist
+      - name: Download release manifest and inventory
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # actions/download-artifact v4 (SHA-pinned)
+        with:
+          name: szm-release-manifest
+          path: sealed
+
+      - name: Verify published artefacts against the sealed manifest
+        run: |
+          set -euo pipefail
+          python3 scripts/security/release_integrity.py verify dist sealed
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # softprops/action-gh-release v2 (SHA-pinned)
+        with:
+          files: |
+            dist/*
+            sealed/artifact-manifest.json
+            sealed/artifact-inventory.json
+          generate_release_notes: true

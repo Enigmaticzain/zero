@@ -1,0 +1,19 @@
+{
+  "schema": "szm-forge-os-branding/v1",
+  "OS_DISPLAY_NAME": "SZM Forge",
+  "OS_INTERNAL_ID": "szm-forge-live",
+  "OS_VERSION": "0.1.0-alpha",
+  "OS_LOGO": "assets/splash/szm_forge_logo.ppm",
+  "OS_WALLPAPER": "assets/splash/szm_forge_logo.ppm",
+  "OS_BOOT_BRANDING": "SZM Forge",
+  "OS_THEME": {
+    "background": "#080b12",
+    "panel": "#111827",
+    "text": "#e5e7eb",
+    "accent": "#f59e0b"
+  },
+  "OS_WEBSITE_URL": "https://szmforge.com",
+  "OS_SUPPORT_URL": "https://github.com/Enigmaticzain/szm_forge/issues",
+  "OS_UPDATE_ENDPOINT": "https://github.com/Enigmaticzain/szm_forge/releases",
+  "BRANDING_NOTE": "Temporary display branding only. The permanent operating-system product name is intentionally undecided."
+}

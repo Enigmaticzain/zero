@@ -1,0 +1,3 @@
+# The live engineering session is offline-first. Only loopback is configured.
+auto lo
+iface lo inet loopback
