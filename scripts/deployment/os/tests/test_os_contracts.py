@@ -10,7 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from os_common import branding, release_input, safe_relative, sha256_file, write_json
-from build import build_live_payload, wheelhouse_for_archive
+from build import build_live_payload, find_boot_file, wheelhouse_for_archive
 
 
 class OSContractTests(unittest.TestCase):
@@ -39,6 +39,16 @@ class OSContractTests(unittest.TestCase):
             path = Path(temporary) / "report.json"
             write_json(path, {"status": "passed"})
             self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+
+    def test_find_boot_file_matches_versioned_initramfs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            kernel = directory / "vmlinuz-6.8.0-40-generic"
+            initrd = directory / "initrd.img-6.8.0-40-generic"
+            kernel.write_bytes(b"kernel")
+            initrd.write_bytes(b"initrd")
+            self.assertEqual(find_boot_file(directory, "vmlinuz"), kernel)
+            self.assertEqual(find_boot_file(directory, "initrd.img"), initrd)
 
     def test_live_payload_does_not_invoke_legacy_bootloader_stages(self):
         with patch("build.run") as mocked_run:

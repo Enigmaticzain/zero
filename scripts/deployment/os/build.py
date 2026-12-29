@@ -414,7 +414,7 @@ def assemble_hybrid_iso(live: Path, output: Path, brand: dict) -> Path:
         shutil.rmtree(iso_root)
     shutil.copytree(binary, iso_root, symlinks=True)
     kernel = find_boot_file(binary / "casper", "vmlinuz")
-    initrd = find_boot_file(binary / "casper", "initrd")
+    initrd = find_boot_file(binary / "casper", "initrd.img")
     grub_dir = iso_root / "boot/grub"
     if grub_dir.exists():
         shutil.rmtree(grub_dir)
