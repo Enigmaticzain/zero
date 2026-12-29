@@ -17,6 +17,11 @@ export SZM_AI_VENV_DIR=/opt/szm-forge/venvs/ai
 export SZM_API_HOST=127.0.0.1
 export SZM_API_PORT=8000
 export PYTHONDONTWRITEBYTECODE=1
+if grep -q 'forge_vm_test=1' /proc/cmdline 2>/dev/null; then
+    # Only the explicit QEMU test entry enables this non-loopback bind. The
+    # host forward reaches the guest NIC; ordinary live boots stay loopback-only.
+    export SZM_API_HOST=0.0.0.0
+fi
 if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
     XDG_RUNTIME_DIR="$PROFILE_ROOT/runtime"
 fi

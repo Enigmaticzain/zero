@@ -1,0 +1,2 @@
+# Let only the live-session service account emit structured VM diagnostics.
+SUBSYSTEM=="tty", KERNEL=="ttyS0", GROUP="szm-forge-serial", MODE="0660"

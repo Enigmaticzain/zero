@@ -71,7 +71,7 @@ def check_command(args: argparse.Namespace) -> int:
     release_input()
     groups = {
         "static": ["python3", "git"],
-        "image": ["lb", "debootstrap", "xorriso", "grub-mkrescue", "isohybrid", "chroot", "mksquashfs"],
+        "image": ["lb", "debootstrap", "xorriso", "grub-mkrescue", "chroot", "mksquashfs"],
         "vm": ["qemu-system-x86_64", "qemu-img"],
     }
     selected = groups[args.group]

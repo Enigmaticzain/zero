@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Boot the generated ISO in an isolated QEMU VM and capture genuine evidence.
 
-The normal (non-acceptance) boot is used. With --ui-test, QEMU user networking
-is restricted to the host test channel (restrict=on plus one hostfwd); the guest
-cannot reach the internet. Without it, -nic none proves the offline boot path.
+The normal graphical session is used. With --ui-test, the ISO's first GRUB
+entry is reused through QEMU direct boot with a test-only API bind; QEMU user
+networking is restricted to the host test channel (restrict=on plus one hostfwd),
+and the guest cannot reach the internet. Without it, -nic none proves the offline
+boot path.
 Only a new blank raw file is attached as a writable test disk and its hash is
 compared afterward. No host disk, bootloader or partition is accessed.
 """
@@ -12,7 +14,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import shlex
 import shutil
 import socket
 import subprocess
@@ -79,6 +82,76 @@ def wait_for_http(url: str, timeout: float) -> dict | None:
         time.sleep(0.25)
     print(f"HTTP readiness failed: {url}: {last}", file=sys.stderr)
     return None
+
+
+def parse_grub_boot_entry(config: str) -> tuple[str, list[str], str]:
+    """Return the first entry's kernel, kernel arguments, and initramfs."""
+    kernel: str | None = None
+    initrd: str | None = None
+    arguments: list[str] = []
+    in_entry = False
+    for line in config.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("menuentry "):
+            if in_entry:
+                break
+            in_entry = True
+            continue
+        if not in_entry or not stripped:
+            continue
+        if stripped == "}":
+            break
+        fields = shlex.split(stripped)
+        if not fields:
+            continue
+        if fields[0] in {"linux", "linuxefi"} and len(fields) >= 2:
+            kernel = fields[1]
+            arguments = fields[2:]
+        elif fields[0] in {"initrd", "initrdefi"} and len(fields) == 2:
+            initrd = fields[1]
+    if not kernel or not initrd:
+        raise ValueError("the first GRUB entry has no kernel/initramfs pair")
+    # GRUB's trailing -- is a menu delimiter, not a kernel argument.
+    arguments = [argument for argument in arguments if argument != "--"]
+    return kernel, arguments, initrd
+
+
+def extract_iso_file(iso: Path, source: str, destination: Path) -> None:
+    path = PurePosixPath(source)
+    if (not source.startswith("/") or ".." in path.parts or path.name != path.parts[-1]
+            or not destination.parent.is_dir()):
+        raise ValueError(f"unsafe ISO extraction path: {source}")
+    destination.unlink(missing_ok=True)
+    result = subprocess.run(
+        ["xorriso", "-osirrox", "on", "-indev", str(iso), "-extract", source, str(destination)],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode or not destination.is_file():
+        raise RuntimeError(f"could not extract {source} from ISO: {result.stderr[-2000:]}")
+
+
+def direct_ui_boot(iso: Path, output: Path) -> tuple[Path, Path, str]:
+    """Reuse the ISO's normal entry, adding only the QEMU test bind flag."""
+    directory = output / "direct-boot"
+    directory.mkdir(parents=True, exist_ok=True)
+    config_path = directory / "grub.cfg"
+    extract_iso_file(iso, "/boot/grub/grub.cfg", config_path)
+    kernel_source, arguments, initrd_source = parse_grub_boot_entry(
+        config_path.read_text(encoding="utf-8"))
+    for source in (kernel_source, initrd_source):
+        if not source.startswith("/casper/") or ".." in PurePosixPath(source).parts:
+            raise ValueError(f"unexpected live boot path: {source}")
+    kernel = directory / PurePosixPath(kernel_source).name
+    initrd = directory / PurePosixPath(initrd_source).name
+    extract_iso_file(iso, kernel_source, kernel)
+    extract_iso_file(iso, initrd_source, initrd)
+    arguments.append("forge_vm_test=1")
+    return kernel, initrd, " ".join(arguments)
+
+
+def workflow_error(message: str) -> None:
+    escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::error title=VM acceptance failed::{escaped}", flush=True)
 
 
 def monitor_command(socket_path: Path, command: str) -> str:
@@ -167,6 +240,19 @@ def main(argv: list[str] | None = None) -> int:
         write_json(output / "vm-run.json", report)
         return 2
 
+    boot_override = None
+    if args.ui_test:
+        if not shutil.which("xorriso"):
+            report["error"] = "xorriso is required to reuse the ISO boot entry for the UI test"
+            write_json(output / "vm-run.json", report)
+            return 2
+        try:
+            boot_override = direct_ui_boot(iso, output)
+        except Exception as error:
+            report["error"] = f"could not prepare the ISO direct-boot UI test: {error}"
+            write_json(output / "vm-run.json", report)
+            return 2
+
     qemu_img = shutil.which("qemu-img")
     disk = output / "blank-test-disk.raw"
     if disk.exists():
@@ -188,6 +274,11 @@ def main(argv: list[str] | None = None) -> int:
     command = [
         qemu, "-machine", f"q35,accel={args.accel}", "-cpu", "max",
         "-m", str(args.memory_mb), "-smp", "2", "-boot", "d", "-no-reboot",
+    ]
+    if boot_override:
+        kernel, initrd, append = boot_override
+        command += ["-kernel", str(kernel), "-initrd", str(initrd), "-append", append]
+    command += [
         "-drive", f"file={iso},media=cdrom,readonly=on,format=raw",
         "-drive", f"file={disk},format=raw,if=virtio",
         "-serial", f"file:{serial}", "-monitor", f"unix:{monitor},server=on,wait=off",
@@ -203,6 +294,14 @@ def main(argv: list[str] | None = None) -> int:
     report["qemu_command"] = command
     report["network"] = ("restricted host test channel only; guest internet restricted"
                          if args.ui_test else "disabled (-nic none)")
+    if boot_override:
+        kernel, initrd, append = boot_override
+        report["direct_boot"] = {
+            "source": "first normal GRUB entry extracted from the candidate ISO",
+            "kernel": kernel.name, "kernel_sha256": sha256_file(kernel),
+            "initrd": initrd.name, "initrd_sha256": sha256_file(initrd),
+            "append": append,
+        }
     report["attached_test_disk"] = str(disk)
     with qemu_log.open("wb") as log_stream:
         process = subprocess.Popen(command, stdout=log_stream, stderr=subprocess.STDOUT)
@@ -239,34 +338,61 @@ def main(argv: list[str] | None = None) -> int:
                 process.kill()
                 process.wait(timeout=5)
         events = read_events(serial)
+        report.setdefault(
+            "serial_tail",
+            serial.read_text(encoding="utf-8", errors="replace")[-16000:] if serial.exists() else "",
+        )
+        report["qemu_tail"] = qemu_log.read_text(encoding="utf-8", errors="replace")[-8000:]
         cad_event = latest_event(events, "cad_ready")
         hardware_event = latest_event(events, "hardware_detected")
+        identity_event = latest_event(events, "forge_identity_verified")
+        identity_commit = identity_event.get("commit") if identity_event else None
+        cad_ready = bool(cad_event and cad_event.get("health", {}).get("step_capable") is True)
+        hardware_ready = bool(hardware_event and hardware_event.get("architecture") == "x86_64")
+        identity_ready = bool(
+            identity_event and isinstance(identity_commit, str) and len(identity_commit) == 40
+            and all(character in "0123456789abcdef" for character in identity_commit)
+        )
+        ui_passed = (ui_result or {}).get("status") == "passed"
         disk_after = sha256_file(disk)
         unchanged = disk_before == disk_after
         report["test_disk_unchanged"] = unchanged
         report["test_disk_sha256_before"] = disk_before
         report["test_disk_sha256_after"] = disk_after
         report["events"] = events
+        ui_check = dict(ui_result or {"status": "not_run"})
+        ui_check["passed"] = ui_passed
         report["checks"] = {
             "automatic_forge_launch": {"passed": boot_event is not None},
-            "exact_cad_ready": {"passed": bool(cad_event and cad_event.get("health", {}).get("step_capable") is True),
+            "exact_cad_ready": {"passed": cad_ready,
                                 "health": cad_event.get("health") if cad_event else None},
-            "hardware_detected": {"passed": hardware_event is not None, "hardware": hardware_event},
+            "hardware_detected": {"passed": hardware_ready, "hardware": hardware_event},
+            "native_ui_identity": {"passed": identity_ready, "commit": identity_commit},
             "offline_boot": {"passed": boot_event is not None and not args.ui_test,
                              "mode": "no network interface" if not args.ui_test else "restricted test channel"},
-            "real_ui_open_edit_save_reopen": ui_result or {"status": "not_run"},
+            "real_ui_open_edit_save_reopen": ui_check,
             "attached_disk_unchanged": {"passed": unchanged},
         }
-        passed = (boot_event is not None and unchanged
-                  and (not args.ui_test or (ui_result or {}).get("status") == "passed"))
+        passed = all((boot_event is not None, unchanged, cad_ready, hardware_ready,
+                      identity_ready, not args.ui_test or ui_passed))
+        if not passed and not report.get("error"):
+            report["error"] = "required CAD, hardware, identity, or UI evidence is missing"
         report["status"] = "passed" if passed else "failed"
-        report["full_acceptance"] = "passed" if passed and args.ui_test else "incomplete"
+        # QEMU is not physical hardware; never turn this run into a full claim.
+        report["full_acceptance"] = "incomplete"
         write_json(output / "vm-run.json", report)
         write_json(output / "acceptance.json", {
             "schema": "szm-forge-vm-acceptance/v1", "status": report["status"],
             "full_acceptance": report["full_acceptance"], "checks": report["checks"],
             "events": events, "physical_hardware_verified": False,
         })
+    if report["status"] != "passed":
+        detail = str(report.get("error", "VM acceptance failed"))
+        if report.get("serial_tail"):
+            detail += "\nSerial tail:\n" + str(report["serial_tail"])
+        if report.get("qemu_tail"):
+            detail += "\nQEMU tail:\n" + str(report["qemu_tail"])
+        workflow_error(detail[-12000:])
     print(json.dumps(report, indent=2))
     return 0 if report["status"] == "passed" else 1
 

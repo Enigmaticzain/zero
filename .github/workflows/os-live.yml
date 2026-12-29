@@ -131,9 +131,11 @@ jobs:
             build/os/*.log
             build/os/application/*.json
             build/os/application/*.sha256
+            build/os/vm-offline/*.json
             build/os/vm-offline/serial.log
             build/os/vm-offline/qemu.log
             build/os/vm-offline/workspace-screen.ppm
+            build/os/vm-ui/*.json
             build/os/vm-ui/serial.log
             build/os/vm-ui/qemu.log
             build/os/vm-ui/workspace-screen.ppm

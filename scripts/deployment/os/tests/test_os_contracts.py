@@ -85,6 +85,20 @@ class OSContractTests(unittest.TestCase):
             self.assertFalse(any(command[0] == "isohybrid" for command in commands))
             self.assertTrue((live / "iso-root/boot/grub/grub.cfg").is_file())
 
+    def test_serial_evidence_uses_a_dedicated_unprivileged_group(self):
+        rootfs = Path(__file__).resolve().parents[1] / "rootfs"
+        prepare = (rootfs / "usr/local/bin/szm-forge-prepare").read_text(encoding="utf-8")
+        rule = (rootfs / "etc/udev/rules.d/99-szm-forge-serial.rules").read_text(encoding="utf-8")
+        self.assertIn("usermod -a -G szm-forge-serial forge", prepare)
+        self.assertIn('GROUP="szm-forge-serial"', rule)
+        self.assertIn('MODE="0660"', rule)
+
+    def test_vm_test_bind_is_not_overridden_by_the_launcher(self):
+        launcher = (Path(__file__).resolve().parents[1] / "rootfs/usr/local/lib/szm-forge/forge_shell.py").read_text(
+            encoding="utf-8")
+        self.assertIn('environment.setdefault("SZM_API_HOST", "127.0.0.1")', launcher)
+        self.assertNotIn('environment["SZM_API_HOST"] = "127.0.0.1"', launcher)
+
     def test_wheelhouse_must_match_application_archive(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

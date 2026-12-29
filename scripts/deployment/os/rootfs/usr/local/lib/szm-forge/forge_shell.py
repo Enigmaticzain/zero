@@ -158,8 +158,8 @@ class ForgeShell:
         environment = dict(os.environ)
         environment.pop("SZM_UI_DEV", None)
         environment["SZM_UI_DIST"] = str(APP_ROOT / "ui")
-        environment["SZM_API_HOST"] = "127.0.0.1"
-        environment["SZM_API_PORT"] = "8000"
+        environment.setdefault("SZM_API_HOST", "127.0.0.1")
+        environment.setdefault("SZM_API_PORT", "8000")
         log = (self.logs / "forge.log").open("ab")
         self.forge = subprocess.Popen([str(APP_ROOT / "run-desktop.sh")], cwd=PROFILE,
                                       env=environment, stdout=log, stderr=subprocess.STDOUT,

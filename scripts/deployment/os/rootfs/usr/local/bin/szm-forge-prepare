@@ -8,6 +8,12 @@ CAD_VENV="$VENV_ROOT/cad-exact"
 if ! id forge >/dev/null 2>&1; then
     useradd --create-home --shell /bin/bash forge
 fi
+# Structured VM evidence is written by the unprivileged session to ttyS0.
+# A dedicated group avoids making the serial device world-writable.
+if ! getent group szm-forge-serial >/dev/null 2>&1; then
+    groupadd --system szm-forge-serial
+fi
+usermod -a -G szm-forge-serial forge
 mkdir -p "$VENV_ROOT" /var/log/szm-forge
 chmod 755 /var/log/szm-forge
 export PYTHONDONTWRITEBYTECODE=1
