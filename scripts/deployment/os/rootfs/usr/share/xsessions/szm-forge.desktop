@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=SZM Forge Engineering Workspace
+Comment=Direct boot into the local SZM Forge engineering environment
+Exec=/usr/local/bin/szm-forge-session
+TryExec=/usr/local/bin/szm-forge-session
+Type=Application
+DesktopNames=SZMForge
+X-LightDM-DesktopName=SZMForge

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Explicit maintenance entry point; not added to the normal session menu.
+set -eu
+export SZM_FORGE_RECOVERY=1
+exec /usr/local/bin/szm-forge-session
