@@ -131,25 +131,25 @@ jobs:
         if: always()
         run: |
           python3 - <<'PY'
-import json
-from pathlib import Path
-root = Path('build/os')
-required = {
-    'ISO structure': root / 'iso-verification.json',
-    'offline VM boot': root / 'vm-offline/vm-run.json',
-    'real UI VM workflow': root / 'vm-ui/vm-run.json',
-}
-failed = []
-for label, path in required.items():
-    if not path.is_file():
-        failed.append(f'{label}: missing {path}')
-        continue
-    report = json.loads(path.read_text(encoding='utf-8'))
-    status = report.get('status')
-    print(f'{label}: {status}')
-    if status != 'passed':
-        failed.append(f'{label}: {status}; {report.get("error", "see report")}')
-if failed:
-    raise SystemExit('\n'.join(failed))
-print('All required candidate checks passed; independent review and owner release authorization remain separate.')
-PY
+          import json
+          from pathlib import Path
+          root = Path('build/os')
+          required = {
+              'ISO structure': root / 'iso-verification.json',
+              'offline VM boot': root / 'vm-offline/vm-run.json',
+              'real UI VM workflow': root / 'vm-ui/vm-run.json',
+          }
+          failed = []
+          for label, path in required.items():
+              if not path.is_file():
+                  failed.append(f'{label}: missing {path}')
+                  continue
+              report = json.loads(path.read_text(encoding='utf-8'))
+              status = report.get('status')
+              print(f'{label}: {status}')
+              if status != 'passed':
+                  failed.append(f'{label}: {status}; {report.get("error", "see report")}')
+          if failed:
+              raise SystemExit('\n'.join(failed))
+          print('All required candidate checks passed; independent review and owner release authorization remain separate.')
+          PY
