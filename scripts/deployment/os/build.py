@@ -16,6 +16,8 @@ Examples:
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -254,6 +256,49 @@ def configure_live(live: Path) -> None:
     shutil.copy2(OS_DIR / "config/package-lists/szm-forge.list.chroot", package_dir / "szm-forge.list.chroot")
 
 
+@contextmanager
+def temporary_chroot_resolver(chroot: Path, host_resolver: Path = Path("/etc/resolv.conf")):
+    """Provide build-time DNS without retaining host networking in the image.
+
+    live-build can leave /etc/resolv.conf missing or as a systemd-resolved
+    symlink whose target is not running in a chroot. Replace it only for the
+    prepare command, and restore the original file type and bytes afterward.
+    """
+    target = chroot / "etc/resolv.conf"
+    if target.is_symlink():
+        original: tuple[str, str | bytes | None] = ("symlink", os.readlink(target))
+    elif target.exists():
+        original = ("file", target.read_bytes())
+    else:
+        original = ("missing", None)
+    try:
+        nameservers = []
+        for line in host_resolver.read_text(encoding="utf-8").splitlines():
+            fields = line.split()
+            if len(fields) < 2 or fields[0] != "nameserver":
+                continue
+            try:
+                address = ipaddress.ip_address(fields[1])
+            except ValueError:
+                continue
+            if not address.is_loopback:
+                nameservers.append(line)
+        if not nameservers:
+            raise RuntimeError(f"no usable non-loopback nameserver in {host_resolver}")
+        if target.is_symlink() or target.exists():
+            target.unlink()
+        target.write_text("\n".join(nameservers) + "\n", encoding="utf-8")
+        yield
+    finally:
+        if target.is_symlink() or target.exists():
+            target.unlink()
+        kind, value = original
+        if kind == "symlink":
+            target.symlink_to(value)
+        elif kind == "file":
+            target.write_bytes(value)
+
+
 def prepare_chroot(chroot: Path, payload_root: Path, app_commit: str, os_commit: str) -> None:
     require_root()
     require(["chroot"])
@@ -280,7 +325,8 @@ def prepare_chroot(chroot: Path, payload_root: Path, app_commit: str, os_commit:
         "session_storage": "temporary-overlay",
         "automatic_disk_installer": False,
     })
-    run(["chroot", str(chroot), "/usr/local/bin/szm-forge-prepare", app_commit])
+    with temporary_chroot_resolver(chroot):
+        run(["chroot", str(chroot), "/usr/local/bin/szm-forge-prepare", app_commit])
 
 
 def find_boot_file(directory: Path, stem: str) -> Path:

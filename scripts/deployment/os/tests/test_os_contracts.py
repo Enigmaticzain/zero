@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from os_common import branding, release_input, safe_relative, sha256_file, write_json
+from build import temporary_chroot_resolver
 
 
 class OSContractTests(unittest.TestCase):
@@ -37,6 +38,21 @@ class OSContractTests(unittest.TestCase):
             path = Path(temporary) / "report.json"
             write_json(path, {"status": "passed"})
             self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+
+    def test_chroot_resolver_is_temporary_and_restores_symlink(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            host = root / "host-resolv.conf"
+            host.write_text("nameserver 127.0.0.1\nnameserver 8.8.8.8\n", encoding="utf-8")
+            chroot = root / "chroot"
+            (chroot / "etc").mkdir(parents=True)
+            target = chroot / "etc/resolv.conf"
+            target.symlink_to("../run/systemd/resolve/stub-resolv.conf")
+            with temporary_chroot_resolver(chroot, host):
+                self.assertFalse(target.is_symlink())
+                self.assertEqual(target.read_text(encoding="utf-8"), "nameserver 8.8.8.8\n")
+            self.assertTrue(target.is_symlink())
+            self.assertEqual(target.readlink(), Path("../run/systemd/resolve/stub-resolv.conf"))
 
 
 if __name__ == "__main__":
