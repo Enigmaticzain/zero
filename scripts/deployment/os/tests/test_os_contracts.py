@@ -5,11 +5,12 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from os_common import branding, release_input, safe_relative, sha256_file, write_json
-from build import wheelhouse_for_archive
+from build import build_live_payload, wheelhouse_for_archive
 
 
 class OSContractTests(unittest.TestCase):
@@ -38,6 +39,18 @@ class OSContractTests(unittest.TestCase):
             path = Path(temporary) / "report.json"
             write_json(path, {"status": "passed"})
             self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+
+    def test_live_payload_does_not_invoke_legacy_bootloader_stages(self):
+        with patch("build.run") as mocked_run:
+            mocked_run.return_value.returncode = 0
+            build_live_payload(Path("/tmp/szm-live-test"))
+        commands = [call.args[0] for call in mocked_run.call_args_list]
+        self.assertIn(["lb", "binary_rootfs"], commands)
+        self.assertIn(["lb", "binary_linux-image"], commands)
+        self.assertNotIn(["lb", "binary"], commands)
+        forbidden = {"binary_syslinux", "binary_grub", "binary_grub2", "binary_iso",
+                     "binary_tar", "binary_hdd"}
+        self.assertFalse(any(len(command) > 1 and command[1] in forbidden for command in commands))
 
     def test_wheelhouse_must_match_application_archive(self):
         with tempfile.TemporaryDirectory() as temporary:

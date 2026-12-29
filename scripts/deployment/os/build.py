@@ -349,6 +349,61 @@ def find_boot_file(directory: Path, stem: str) -> Path:
     return candidates[0]
 
 
+def build_live_payload(live: Path) -> None:
+    """Build live-build's rootfs payload without its obsolete bootloader stages.
+
+    Noble's live-build still defaults to the long-removed Ubuntu Oneiric
+    syslinux theme.  The driver assembles GRUB BIOS/UEFI itself below, so only
+    the rootfs, manifest and kernel payload are needed from this stage.  Keep
+    the chroot setup/cleanup sequence aligned with live-build's binary stage.
+    """
+    run(["lb", "binary_chroot"], cwd=live)
+    setup = [
+        ["lb", "chroot_devpts", "install"],
+        ["lb", "chroot_proc", "install"],
+        ["lb", "chroot_selinuxfs", "install"],
+        ["lb", "chroot_sysfs", "install"],
+        ["lb", "chroot_hosts", "install"],
+        ["lb", "chroot_resolv", "install"],
+        ["lb", "chroot_hostname", "install"],
+        ["lb", "chroot_sysv-rc", "install"],
+        ["lb", "chroot_upstart", "install"],
+        ["lb", "chroot_apt", "install-binary"],
+        ["lb", "chroot_archives", "chroot", "install"],
+    ]
+    cleanup = [
+        ["lb", "chroot_apt", "remove"],
+        ["lb", "chroot_hostname", "remove"],
+        ["lb", "chroot_resolv", "remove"],
+        ["lb", "chroot_hosts", "remove"],
+        ["lb", "chroot_upstart", "remove"],
+        ["lb", "chroot_sysv-rc", "remove"],
+        ["lb", "chroot_dpkg", "remove"],
+        ["lb", "chroot_debianchroot", "remove"],
+        ["lb", "chroot_sysfs", "remove"],
+        ["lb", "chroot_selinuxfs", "remove"],
+        ["lb", "chroot_proc", "remove"],
+        ["lb", "chroot_devpts", "remove"],
+    ]
+    completed = False
+    try:
+        for command in setup:
+            run(command, cwd=live)
+        run(["lb", "binary_rootfs"], cwd=live)
+        run(["lb", "binary_manifest"], cwd=live)
+        run(["lb", "binary_linux-image"], cwd=live)
+        completed = True
+    finally:
+        (live / ".stage/chroot_archives").unlink(missing_ok=True)
+        for command in cleanup:
+            result = run(command, cwd=live, check=False)
+            if completed and result.returncode:
+                raise RuntimeError(f"live-build chroot cleanup failed: {' '.join(command)}")
+            if not completed and result.returncode:
+                print(f"warning: cleanup command failed during error handling: {' '.join(command)}",
+                      file=sys.stderr)
+
+
 def assemble_hybrid_iso(live: Path, output: Path, brand: dict) -> Path:
     require(["grub-mkrescue", "isohybrid", "xorriso"])
     binary = live / "binary"
@@ -419,7 +474,7 @@ def image_command(args: argparse.Namespace) -> Path:
         run(["lb", "bootstrap"], cwd=live)
         run(["lb", "chroot"], cwd=live)
         prepare_chroot(live / "chroot", payload / "szm-forge", app_commit, os_commit, wheelhouse)
-        run(["lb", "binary"], cwd=live)
+        build_live_payload(live)
         iso = assemble_hybrid_iso(live, BUILD_ROOT / ISO_NAME, branding())
     verification = json.loads((BUILD_ROOT / "application-verification.json").read_text(encoding="utf-8"))
     write_json(BUILD_ROOT / "image-build.json", {
