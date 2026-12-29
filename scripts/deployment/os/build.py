@@ -229,7 +229,7 @@ def configure_live(live: Path) -> None:
         "--binary-images", "iso-hybrid", "--bootloader", "syslinux",
         "--bootstrap", "debootstrap", "--bootstrap-flavour", "minimal",
         "--debian-installer", "false", "--initramfs", "casper", "--initsystem", "systemd",
-        "--linux-flavours", "generic", "--linux-packages", "linux-image-generic",
+        "--linux-flavours", "generic", "--linux-packages", "linux-image",
         # Local config/package-lists/*.list.chroot files are auto-discovered.
         # Ubuntu's lb_config rejects the redundant --package-lists option.
         "--apt-recommends", "false", "--apt-indices", "false",

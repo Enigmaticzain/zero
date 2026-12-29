@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from os_common import branding, release_input, safe_relative, sha256_file
+from os_common import branding, release_input, safe_relative, sha256_file, write_json
 
 
 class OSContractTests(unittest.TestCase):
@@ -31,6 +31,12 @@ class OSContractTests(unittest.TestCase):
             path = Path(temporary) / "bytes"
             path.write_bytes(b"abc")
             self.assertEqual(sha256_file(path), hashlib.sha256(b"abc").hexdigest())
+
+    def test_json_evidence_is_readable_by_the_actions_runner(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "report.json"
+            write_json(path, {"status": "passed"})
+            self.assertEqual(path.stat().st_mode & 0o777, 0o644)
 
 
 if __name__ == "__main__":

@@ -90,6 +90,9 @@ def write_json(path: Path, value: Any) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(value, stream, indent=2, sort_keys=True)
             stream.write("\n")
+        # Evidence is uploaded by the unprivileged Actions runner, including
+        # reports written by the root image stage. mkstemp defaults to 0600.
+        os.chmod(temporary, 0o644)
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
