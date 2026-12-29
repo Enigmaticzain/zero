@@ -20,6 +20,8 @@ def build_metadata(*, iso: Path | None, app_archive: Path | None, os_commit: str
     tests = test_results or {"status": "not_run"}
     iso_present = bool(iso and iso.is_file())
     app_present = bool(app_archive and app_archive.is_file())
+    application_verified = bool(application_verified and app_present
+                                and sha256_file(app_archive) == app["archive_sha256"])
     tested = tests.get("status") == "passed"
     independently_verified = tests.get("independent_verified") is True
     iso_verified = tests.get("iso_verified") is True
@@ -59,7 +61,8 @@ def build_metadata(*, iso: Path | None, app_archive: Path | None, os_commit: str
         },
         "application": {
             "name": "SZM Forge",
-            "version": "0.3.0",
+            "version": app["version"],
+            "approval": app,
             "source_commit": app["commit"],
             "build_run_id": app["run_id"],
             "build_run_url": app["run_url"],

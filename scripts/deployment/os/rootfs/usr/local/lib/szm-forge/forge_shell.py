@@ -8,6 +8,9 @@ it never substitutes simulated engineering values for application responses.
 from __future__ import annotations
 
 import json
+import tempfile
+import project_store
+from identity import check_cad, check_status, inventory
 import os
 from pathlib import Path
 import platform
@@ -29,7 +32,7 @@ ACCEPTANCE = os.environ.get("SZM_FORGE_ACCEPTANCE") == "1"
 
 
 def emit(event: str, **fields: object) -> None:
-    record = {"event": event, "timestamp": time.time(), **fields}
+    record = {"uptime": time.monotonic(), "event": event, "timestamp": time.time(), **fields}
     line = json.dumps(record, sort_keys=True)
     print(line, flush=True)
     # Serial output is diagnostics only; it does not open a user terminal.
@@ -85,6 +88,8 @@ class ForgeShell:
     def __init__(self) -> None:
         self.branding = json.loads(BRANDING_PATH.read_text(encoding="utf-8"))
         self.os_release = json.loads(OS_RELEASE_PATH.read_text(encoding="utf-8"))
+        self.app = self.os_release["approved_application"]
+        self.deadline = 0.0
         self.expected_app_commit = self.os_release["application_source_commit"]
         self.cad: subprocess.Popen | None = None
         self.forge: subprocess.Popen | None = None
@@ -135,6 +140,11 @@ class ForgeShell:
             "architecture": platform.machine(), "dri_devices": sorted(
                 path.name for path in Path("/dev/dri").glob("*")) if Path("/dev/dri").exists() else [],
             "display": os.environ.get("DISPLAY", "unset"),
+            "firmware": "uefi" if Path("/sys/firmware/efi").exists() else "bios",
+            "uid": os.getuid(), "software": os.getenv("LIBGL_ALWAYS_SOFTWARE") == "1",
+            "os_commit": self.os_release["os_source_commit"],
+            "free_bytes": shutil.disk_usage(PROFILE).free,
+            "optional_ai": (APP_ROOT.parent / "venvs/ai/bin/python").is_file(),
         }
         emit("hardware_detected", **self.hardware)
 
@@ -144,6 +154,7 @@ class ForgeShell:
         environment = dict(os.environ)
         environment["PYTHONPATH"] = f"{APP_ROOT}:{APP_ROOT / 'ai_service'}"
         environment["SZM_CAD_DOCUMENT_DIR"] = str(PROFILE / "cad-documents")
+        self.deadline = time.monotonic() + 240
         log = (self.logs / "cad.log").open("ab")
         self.cad = subprocess.Popen([
             str(APP_ROOT.parent / "venvs/cad-exact/bin/uvicorn"),
@@ -155,6 +166,10 @@ class ForgeShell:
     def launch_forge(self) -> None:
         if self.forge and self.forge.poll() is None:
             return
+        if not self.cad_ready:
+            self.show_recovery("Exact CAD is unavailable. Restart local services to retry.")
+            return
+        self.deadline = time.monotonic() + 120
         environment = dict(os.environ)
         environment.pop("SZM_UI_DEV", None)
         environment["SZM_UI_DIST"] = str(APP_ROOT / "ui")
@@ -176,64 +191,94 @@ class ForgeShell:
             self.root.after(250, self.poll_forge)
 
     def verify_identity(self, status: dict) -> None:
-        build = status.get("build") or {}
-        native = build.get("native") or {}
-        ui = build.get("ui") or {}
-        commit = native.get("git_sha")
-        valid = bool(commit == self.expected_app_commit and native.get("dirty") is False
-                     and ui.get("same_commit_as_native") is True
-                     and ui.get("manifest_matches_served_bytes") is True
-                     and not build.get("warning"))
-        if not valid:
-            raise RuntimeError(f"native/UI identity mismatch: {build}")
-        emit("forge_identity_verified", commit=commit, ui_sha256=ui.get("index_html_sha256"))
+        fields = check_status(status, self.app)
+        emit("forge_identity_verified", **fields)
 
-    def poll_cad(self) -> None:
-        if self.shutting_down:
-            return
-        if not self.cad or self.cad.poll() is not None:
-            self.cad_ready = False
+    def begin(self):
+        self.cad_ready = self.forge_ready = False
+        try:
+            if os.geteuid() == 0 or self.hardware["architecture"] != "x86_64":
+                raise ValueError("A non-root x86_64 session is required.")
+            if shutil.disk_usage(PROFILE).free < 64 * 1024**2:
+                raise ValueError("Free at least 64 MiB in the session before restarting.")
+            if self.expected_app_commit != self.app["commit"] or inventory(APP_ROOT) != self.os_release["inventory"]:
+                raise ValueError("Application files changed. Restart from a verified image.")
+            self.status_label.configure(text="Starting the local exact CAD service…", foreground="#e5e7eb")
             self.start_cad()
-            if self.root:
-                self.root.after(2000, self.poll_cad)
+            self.root.after(500, self.poll_cad)
+        except (OSError, ValueError, KeyError) as error:
+            self.show_recovery(str(error))
+
+    def poll_cad(self):
+        if self.shutting_down or self.cad_ready:
+            return
+        if not self.cad or self.cad.poll() is not None or time.monotonic() > self.deadline:
+            self.show_recovery("Local CAD stopped or timed out. Check diagnostics and restart services.")
             return
         try:
-            status, value = request_json(CAD_URL + "/cad/health", timeout=2)
+            status, health = request_json(CAD_URL + "/cad/health", timeout=2)
             if status == 200:
+                check_cad(health, self.app)
                 self.cad_ready = True
-                emit("cad_ready", health=value)
+                emit("cad_ready", health=health)
+                self.status_label.configure(text="Opening the verified engineering workspace…")
                 self.launch_forge()
                 return
-        except Exception:
-            pass
-        if self.root:
-            self.root.after(500, self.poll_cad)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            self.show_recovery("CAD identity check failed. Boot a verified image.")
+            return
+        except OSError:
+            if self.cad_ready:
+                self.show_recovery("Could not launch Forge. Check the application files.")
+                return
+        self.root.after(500, self.poll_cad)
 
-    def poll_forge(self) -> None:
-        if self.shutting_down:
+    def poll_forge(self):
+        if self.shutting_down or not self.forge or self.forge_ready:
             return
-        if not self.forge:
-            return
-        if self.forge.poll() is not None:
-            returncode = self.forge.returncode
-            self.forge_ready = False
-            self.forge = None
-            emit("forge_exited", returncode=returncode)
-            self.show_recovery("The engineering workspace stopped. Your last complete recovery snapshot is retained.")
+        if self.forge.poll() is not None or time.monotonic() > self.deadline:
+            self.show_recovery("Forge stopped or timed out. Check diagnostics and restart services.")
             return
         try:
             status, value = request_json(FORGE_URL + "/api/status", timeout=2)
             if status == 200:
                 self.verify_identity(value)
                 self.forge_ready = True
-                emit("forge_ready", url=FORGE_URL, cad_ready=self.cad_ready)
-                if self.root:
-                    self.root.withdraw()
+                emit("forge_ready", url=FORGE_URL, cad_ready=self.cad_ready,
+                     resources=self.resources())
+                self.root.withdraw()
+                self.root.after(2000, self.monitor)
+                if "forge_workspace_test=1" in Path("/proc/cmdline").read_text().split():
+                    self.root.after(250, self.fixture)
                 return
-        except Exception:
+        except (ValueError, TypeError, KeyError, AttributeError):
+            self.stop_process(self.forge)
+            self.show_recovery("Forge or UI identity check failed. Restart from verified media.")
+            return
+        except OSError:
             pass
-        if self.root:
-            self.root.after(500, self.poll_forge)
+        self.root.after(500, self.poll_forge)
+
+    def resources(self):
+        def field(path, name):
+            try:
+                for line in Path(path).read_text().splitlines():
+                    if line.startswith(name + ":"):
+                        return int(line.split()[1])
+            except OSError:
+                return None
+        return {"cad_rss_kib": field(f"/proc/{self.cad.pid}/status", "VmRSS"),
+                "forge_rss_kib": field(f"/proc/{self.forge.pid}/status", "VmRSS"),
+                "available_kib": field("/proc/meminfo", "MemAvailable")}
+
+    def monitor(self):
+        if self.shutting_down or not self.forge_ready:
+            return
+        for proc, label in ((self.cad, "CAD"), (self.forge, "Forge")):
+            if proc.poll() is not None:
+                self.show_recovery(f"{label} stopped. Export any open work before restarting services.")
+                return
+        self.root.after(2000, self.monitor)
 
     def make_window(self):
         import tkinter as tk
@@ -255,7 +300,7 @@ class ForgeShell:
         try:
             logo_path = APP_ROOT / self.branding["OS_LOGO"]
             logo = self.tk.PhotoImage(file=str(logo_path))
-            self.tk.Label(frame, image=logo, background=self.branding["OS_THEME"]["background"]).image = logo
+            self.logo = logo
             self.tk.Label(frame, image=logo, background=self.branding["OS_THEME"]["background"]).pack()
         except Exception:
             pass
@@ -271,17 +316,70 @@ class ForgeShell:
                                           background=self.branding["OS_THEME"]["background"])
         self.status_label.pack(pady=18)
         self.detail_label = self.tk.Label(frame, justify="left", wraplength=950,
-                                          text="Temporary session storage: export projects explicitly. No internal disk will be partitioned, formatted or mounted.",
+                                          text="Temporary session. Export work before shutdown. No internal disk is mounted.\nOptional AI and remote solvers are unavailable in this offline image.",
                                           foreground=self.branding["OS_THEME"]["text"],
                                           background=self.branding["OS_THEME"]["background"])
         self.detail_label.pack(pady=8)
         buttons = self.ttk.Frame(frame)
         buttons.pack(pady=12)
-        self.ttk.Button(buttons, text="Open engineering workspace", command=self.launch_forge).pack(side="left", padx=6)
+        self.retry = self.ttk.Button(buttons, text="Restart services", command=self.restart_workspace)
+        self.retry.pack(side="left", padx=6)
+        self.ttk.Button(buttons, text="Export diagnostics", command=self.export_diagnostics).pack(side="left", padx=6)
+        self.ttk.Button(buttons, text="Project snapshots", command=self.snapshots).pack(side="left", padx=6)
         self.ttk.Button(buttons, text="Choose export folder", command=self.choose_export_folder).pack(side="left", padx=6)
         self.ttk.Button(buttons, text="Settings / diagnostics", command=self.show_settings).pack(side="left", padx=6)
         self.ttk.Button(buttons, text="Shut down", command=self.shutdown).pack(side="left", padx=6)
-        self.root.after(250, self.poll_cad)
+        self.retry.configure(state="disabled")
+        if os.environ.get("SZM_FORGE_RECOVERY") == "1":
+            self.show_recovery("Recovery mode. Export diagnostics or restart services when ready.")
+        else:
+            self.root.after(250, self.begin)
+
+    def fixture(self):
+        """Exchange only a fixed test file on an opt-in QEMU share, as the live user."""
+        folder = Path("/run/zero-fixture")
+        try:
+            if not folder.is_mount():
+                raise ValueError("Missing test share")
+            if (folder / "reopen").exists():
+                name, raw = project_store.recover(folder)
+                emit("snapshot_reopened", name=name.name)
+                return
+            incoming = folder / "edited.json"
+            if incoming.exists():
+                name = project_store.save(folder, project_store.read_project(incoming))
+                emit("snapshot_saved", name=name.name)
+                # Only this disposable test boot deliberately crashes its own child.
+                self.forge.kill()
+                self.forge.wait(timeout=10)
+                emit("fixture_exit", code=self.forge.returncode)
+                return
+            self.root.after(500, self.fixture)
+        except Exception as exc:
+            emit("fixture_failed", reason=str(exc))
+
+    def snapshots(self):
+        from tkinter import filedialog, messagebox
+        folder = filedialog.askdirectory(title="Choose one mounted virtual folder per project")
+        if not folder:
+            return
+        try:
+            directory = Path(folder)
+            choice = messagebox.askyesnocancel("Versioned project storage",
+                "Storage survives shutdown only on persistent media.\nYes saves an exported project here. "
+                "No finds the last valid snapshot for opening with File.")
+            if choice is None:
+                return
+            if choice:
+                file = filedialog.askopenfilename(initialdir=str(self.export_dir), title="Select exported v1 project")
+                if not file:
+                    return
+                path = project_store.save(directory, project_store.read_project(file))
+            else:
+                path, _ = project_store.recover(directory)
+            self.detail_label.configure(text=f"Verified snapshot to open in Forge: {path}")
+        except (ValueError, OSError, RecursionError, OverflowError) as error:
+            messagebox.showerror("Workspace unavailable", str(error))
 
     def choose_export_folder(self) -> None:
         from tkinter import filedialog
@@ -302,9 +400,19 @@ class ForgeShell:
             self.status_label.configure(text=message, foreground="#f87171")
         if self.detail_label:
             self.detail_label.configure(text=f"Forge log: {self.logs / 'forge.log'}\nCAD log: {self.logs / 'cad.log'}")
-        if self.restarts < 2:
-            self.restarts += 1
-            self.root.after(3000, self.launch_forge)
+        self.cad_ready = self.forge_ready = False
+        self.retry.configure(state="normal")
+        emit("recovery", cad_running=bool(self.cad and self.cad.poll() is None))
+
+    def export_diagnostics(self):
+        try:
+            fd, path = tempfile.mkstemp(dir=self.export_dir, prefix="zero-diagnostics-", suffix=".json")
+            with os.fdopen(fd, "w") as stream:
+                json.dump({"hardware": self.hardware, "application": self.expected_app_commit,
+                           "cad_ready": self.cad_ready, "forge_ready": self.forge_ready}, stream, indent=2)
+            self.detail_label.configure(text=f"Diagnostics saved to {path}. Project data and raw logs excluded.")
+        except OSError:
+            self.detail_label.configure(text="Cannot write diagnostics. Choose a writable export folder.")
 
     def show_settings(self) -> None:
         if not self.root:
@@ -332,7 +440,7 @@ class ForgeShell:
         info.pack(fill="both", expand=True)
         identity = (APP_ROOT / "BUILD-IDENTITY.txt").read_text(encoding="utf-8") if (APP_ROOT / "BUILD-IDENTITY.txt").exists() else "unavailable"
         info.insert("1.0", json.dumps(self.hardware, indent=2) + "\n" + identity)
-        self.ttk.Button(frame, text="Restart workspace", command=self.restart_workspace).pack(anchor="w", pady=4)
+
         self.ttk.Button(frame, text="Restart computer", command=lambda: self.power("reboot")).pack(anchor="w")
         self.ttk.Button(frame, text="Shut down computer", command=lambda: self.power("poweroff")).pack(anchor="w", pady=4)
 
@@ -348,9 +456,10 @@ class ForgeShell:
 
     def restart_workspace(self) -> None:
         self.stop_process(self.forge)
-        self.forge = None
-        self.restarts = 0
-        self.launch_forge()
+        self.stop_process(self.cad)
+        self.forge = self.cad = None
+        self.retry.configure(state="disabled")
+        self.begin()
 
     def power(self, action: str) -> None:
         # logind may request authentication; this is an explicit maintenance
@@ -397,6 +506,8 @@ class ForgeShell:
             if not isinstance(health, dict) or health.get("step_capable") is not True:
                 raise RuntimeError(f"exact CAD is unavailable: {health}")
             result["checks"]["cad_exact"] = {"passed": True, "health": health}
+            check_cad(health, self.app)
+            self.cad_ready = True
             self.launch_forge()
             status, value = request_json(FORGE_URL + "/api/status")
             self.verify_identity(value)

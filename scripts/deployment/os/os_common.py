@@ -55,7 +55,7 @@ def branding() -> dict[str, Any]:
 
 def release_input() -> dict[str, Any]:
     value = load_json(RELEASE_PATH)
-    if value.get("schema") != "szm-forge-os-release-input/v1":
+    if value.get("schema") != "zero-os-release-input/v2":
         raise ValueError("unsupported release input schema")
     if value.get("os_version") != branding()["OS_VERSION"]:
         raise ValueError("release and branding OS versions differ")
@@ -71,6 +71,27 @@ def release_input() -> dict[str, Any]:
     digest = str(app.get("artifact_digest", ""))
     if not digest.startswith("sha256:") or not SHA256.fullmatch(digest[7:]):
         raise ValueError("application artifact_digest must be sha256:<64 hex>")
+    for key in ("artifact_id", "run_attempt", "run_id"):
+        if type(app.get(key)) is not int or app[key] < 1:
+            raise ValueError(f"invalid {key}")
+    expected = {"repository": "Enigmaticzain/szm_forge", "repository_id": 1303727651,
+                "workflow": ".github/workflows/full-build-release.yml",
+                "run_url": f"https://github.com/Enigmaticzain/szm_forge/actions/runs/{app['run_id']}",
+                "architecture": "x86_64", "runtime": "noble-cp312"}
+    if (any(app.get(k) != v for k, v in expected.items()) or value.get("architecture") != "x86_64"
+            or value["base"]["distribution"] != "noble" or value["base"]["mode"] != "ubuntu"):
+        raise ValueError("unsupported application source or runtime")
+    for key in ("archive_sha256", "ui_sha256", "served_ui_digest", "requirements_sha256", "wheels_sha256"):
+        if not SHA256.fullmatch(app.get(key, "")):
+            raise ValueError(f"invalid {key}")
+    if sha256_file(OS_DIR / "wheels.json") != app["wheels_sha256"]:
+        raise ValueError("dependency lock changed")
+    cad = app["cad"]
+    if (cad.get("name") != "opencascade_via_cadquery" or cad.get("selected_backend") != "opencascade"
+            or cad.get("representation") != "exact_brep"
+            or not all(re.fullmatch(r"[0-9]+(?:[.][0-9]+)+", version) for version in
+                       (app["version"], cad["cadquery_version"], cad["ocp_package_version"], cad["ocp_runtime_version"]))):
+        raise ValueError("invalid component version or CAD backend")
     return value
 
 

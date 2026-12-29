@@ -24,12 +24,17 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 import zipfile
 from typing import Iterable
 
 from os_common import REPO_ROOT, OS_DIR, branding, release_input, sha256_file, write_json
 from verify_application import extract_tar_safely
+from intake import acquire, approved_archive, locked_wheels, verify_wheels
+
+sys.path.insert(0, str(OS_DIR / "rootfs/usr/local/lib/szm-forge"))
+from identity import inventory
 
 BUILD_ROOT = REPO_ROOT / "build/os"
 ISO_NAME = "szm-forge-live-x86_64-0.1.0-alpha.hybrid.iso"
@@ -90,18 +95,6 @@ def check_command(args: argparse.Namespace) -> int:
     return 0 if not missing else 1
 
 
-def _download_zip(artifact_id: int, destination: Path) -> None:
-    require(["gh"])
-    with destination.open("wb") as stream:
-        result = subprocess.run(
-            ["gh", "api", f"repos/{FORGE_REPOSITORY}/actions/artifacts/{artifact_id}/zip"],
-            stdout=stream, stderr=subprocess.PIPE, check=False,
-        )
-    if result.returncode:
-        destination.unlink(missing_ok=True)
-        raise RuntimeError(f"artifact download failed: {result.stderr.decode('utf-8', 'replace')[-2000:]}")
-
-
 def _extract_zip_safely(archive: Path, destination: Path) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive) as bundle:
@@ -125,9 +118,17 @@ def download_cad_wheelhouse(requirements: Path, archive: Path, output: Path) -> 
     if wheelhouse.exists():
         shutil.rmtree(wheelhouse)
     wheelhouse.mkdir(parents=True)
+    if sha256_file(requirements) != release_input()["application"]["requirements_sha256"]:
+        raise ValueError("unexpected CAD requirements")
+    lock = output / "cad.lock"
+    with lock.open("w") as stream:
+        for row in locked_wheels():
+            name, version, _ = row["name"].split("-", 2)
+            print(f"{name}=={version} --hash=sha256:{row['sha256']}", file=stream)
     run([sys.executable, "-m", "pip", "download", "--disable-pip-version-check",
-         "--only-binary=:all:", "--dest", str(wheelhouse),
-         "--requirement", str(requirements)])
+         "--only-binary=:all:", "--require-hashes", "--dest", str(wheelhouse),
+         "--no-deps", "--requirement", str(lock)])
+    verify_wheels(wheelhouse)
     wheels = sorted(wheelhouse.glob("*.whl"))
     if not wheels:
         raise RuntimeError("pip downloaded no CAD wheels; target installation would require network access")
@@ -151,47 +152,22 @@ def wheelhouse_for_archive(archive: Path) -> Path:
     record = json.loads(report.read_text(encoding="utf-8"))
     if record.get("application_archive_sha256") != sha256_file(archive):
         raise RuntimeError("CAD wheelhouse does not match the selected application archive")
-    if not list(wheelhouse.glob("*.whl")):
-        raise RuntimeError("CAD wheelhouse is empty")
+    if (record.get("requirements_sha256") != release_input()["application"]["requirements_sha256"]
+            or record.get("wheels") != verify_wheels(wheelhouse)):
+        raise RuntimeError("CAD wheelhouse provenance mismatch")
     return wheelhouse
 
 
 def download_application(args: argparse.Namespace) -> Path:
-    require(["gh", "python3"])
-    release = release_input()
-    app = release["application"]
-    run_id = int(args.run_id or app["run_id"])
-    expected_commit = args.commit or app["commit"]
-    run_record = json.loads(run(
-        ["gh", "api", f"repos/{FORGE_REPOSITORY}/actions/runs/{run_id}"], capture=True,
-    ).stdout)
-    if (run_record.get("head_sha") != expected_commit
-            or run_record.get("conclusion") != "success"
-            or run_record.get("status") != "completed"):
-        raise RuntimeError(f"application run {run_id} is not a successful build of {expected_commit}")
-    repository = (run_record.get("head_repository") or {}).get("full_name")
-    if repository != FORGE_REPOSITORY:
-        raise RuntimeError(f"application run came from unexpected repository: {repository}")
-    artifacts = json.loads(run(
-        ["gh", "api", f"repos/{FORGE_REPOSITORY}/actions/runs/{run_id}/artifacts"], capture=True,
-    ).stdout)
-    matches = [item for item in artifacts.get("artifacts", [])
-               if item.get("name") == app["artifact_name"] and not item.get("expired")]
-    if len(matches) != 1:
-        raise RuntimeError(f"expected one unexpired {app['artifact_name']} artifact, found {len(matches)}")
-    artifact = matches[0]
-    if (artifact.get("workflow_run") or {}).get("id") != run_id:
-        raise RuntimeError("artifact does not belong to the pinned workflow run")
-    expected_digest = args.artifact_digest or app["artifact_digest"]
-    if artifact.get("digest") != expected_digest:
-        raise RuntimeError(f"artifact digest changed: expected {expected_digest}, got {artifact.get('digest')}")
+    app = release_input()["application"]
+    if any(getattr(args, key, None) not in (None, app[key])
+           for key in ("run_id", "commit", "artifact_digest")):
+        raise ValueError("change release.json by review instead of overriding provenance")
+    expected_commit = app["commit"]
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
     archive_zip = output / "application-artifact.zip"
-    _download_zip(int(artifact["id"]), archive_zip)
-    actual_digest = "sha256:" + sha256_file(archive_zip)
-    if actual_digest != expected_digest:
-        raise RuntimeError(f"downloaded ZIP digest mismatch: {actual_digest} != {expected_digest}")
+    source = acquire(app, archive_zip, getattr(args, "mirror", None))
     with tempfile.TemporaryDirectory(prefix="szm-artifact-", dir=output) as temporary:
         extracted = Path(temporary) / "zip"
         _extract_zip_safely(archive_zip, extracted)
@@ -214,9 +190,8 @@ def download_application(args: argparse.Namespace) -> Path:
             Path(str(verified) + ".sha256").write_text(
                 f"{sha256_file(verified)}  {verified.name}\n", encoding="utf-8")
     write_json(output / "provenance.json", {
-        "run_id": run_id, "run_url": run_record.get("html_url"),
-        "head_sha": run_record.get("head_sha"), "conclusion": run_record.get("conclusion"),
-        "artifact_id": artifact["id"], "artifact_digest": actual_digest,
+        "source": source, "approved": app, "run_id": app["run_id"], "run_url": app["run_url"],
+        "head_sha": app["commit"], "artifact_id": app["artifact_id"], "artifact_digest": app["artifact_digest"],
         "digest_scope": "GitHub Actions ZIP artifact; inner tarball is checked separately",
         "portable_archive": str(verified), "portable_archive_sha256": sha256_file(verified),
         "verification_report": str(output / "application-verification.json"),
@@ -348,6 +323,8 @@ def prepare_chroot(chroot: Path, payload_root: Path, app_commit: str, os_commit:
         "os_version": brand["OS_VERSION"],
         "os_source_commit": os_commit,
         "application_source_commit": app_commit,
+        "approved_application": release_input()["application"],
+        "inventory": inventory(payload_root),
         "application_root": "/opt/szm-forge/current",
         "cad_environment": "/opt/szm-forge/venvs/cad-exact",
         "session_storage": "temporary-overlay",
@@ -444,7 +421,15 @@ def assemble_hybrid_iso(live: Path, output: Path, brand: dict,
     iso_root = live / "iso-root"
     if iso_root.exists():
         shutil.rmtree(iso_root)
-    shutil.copytree(binary, iso_root, symlinks=True)
+    # Reuse only this large, immutable file, never link files edited during assembly.
+    def stage_file(src, dst):
+        if Path(src).name == "filesystem.squashfs":
+            try:
+                return os.link(src, dst)
+            except OSError:
+                pass
+        return shutil.copy2(src, dst)
+    shutil.copytree(binary, iso_root, symlinks=True, copy_function=stage_file)
     kernel = find_boot_file(binary / "casper", "vmlinuz")
     initrd = find_boot_file(binary / "casper", "initrd.img")
     grub_dir = iso_root / "boot/grub"
@@ -504,9 +489,11 @@ def image_command(args: argparse.Namespace) -> Path:
     archive = args.app_archive.resolve() if args.app_archive else download_application(argparse.Namespace(
         run_id=None, commit=args.application_commit, artifact_digest=None,
         output_dir=BUILD_ROOT / "application"))
+    started = time.monotonic()
+    app_commit = args.application_commit or release_input()["application"]["commit"]
+    approved_archive(archive, app_commit)
     wheelhouse = wheelhouse_for_archive(archive)
     os_commit = git_commit()
-    app_commit = args.application_commit or release_input()["application"]["commit"]
     BUILD_ROOT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="szm-image-payload-", dir=BUILD_ROOT) as temporary:
         payload = Path(temporary) / "payload"
@@ -518,12 +505,17 @@ def image_command(args: argparse.Namespace) -> Path:
         run(["lb", "bootstrap"], cwd=live)
         run(["lb", "chroot"], cwd=live)
         prepare_chroot(live / "chroot", payload / "szm-forge", app_commit, os_commit, wheelhouse)
+        from inventory_report import record_dependencies
+        record_dependencies(live / "chroot", BUILD_ROOT, os_commit)
         build_live_payload(live)
         iso = assemble_hybrid_iso(live, BUILD_ROOT / ISO_NAME, branding(), casper_uuid=casper_uuid)
     verification = json.loads((BUILD_ROOT / "application-verification.json").read_text(encoding="utf-8"))
     write_json(BUILD_ROOT / "image-build.json", {
         "status": "built_not_tested", "iso": str(iso), "iso_sha256": sha256_file(iso),
         "iso_bytes": iso.stat().st_size, "application_commit": app_commit,
+        "build_seconds": round(time.monotonic() - started, 2),
+        "squashfs_bytes": (live / "binary/casper/filesystem.squashfs").stat().st_size,
+        "archive_bytes": archive.stat().st_size, "approved_application": release_input()["application"],
         "application_verification": verification.get("verdict"),
         "casper_uuid": casper_uuid, "casper_uuid_file": ".disk/casper-uuid-generic",
         "os_source_commit": os_commit, "base": release_input()["base"],
@@ -548,7 +540,10 @@ def metadata_command(args: argparse.Namespace) -> Path:
     verification = json.loads(verification_path.read_text(encoding="utf-8")) if verification_path.is_file() else {}
     write_json(output, build_metadata(iso=iso, app_archive=app_archive,
                                       os_commit=git_commit(), test_results=tests,
-                                      application_verified=verification.get("verdict") == "verified",
+                                      application_verified=(verification.get("verdict") == "verified"
+                                          and verification.get("application_commit") == release_input()["application"]["commit"]
+                                          and app_archive is not None and app_archive.is_file()
+                                          and verification.get("archive_sha256") == sha256_file(app_archive)) ,
                                       owner_authorized=getattr(args, "owner_authorized", False),
                                       integrated=getattr(args, "integrated", False),
                                       release_url=getattr(args, "release_url", None)))
@@ -594,6 +589,7 @@ def make_parser() -> argparse.ArgumentParser:
     check.add_argument("--group", choices=["static", "image", "vm"], default="static")
     check.set_defaults(function=check_command)
     download = sub.add_parser("download-application", help="download and verify a pinned Actions artifact")
+    download.add_argument("--mirror", type=Path, help="local byte-identical approved Actions ZIP")
     download.add_argument("--run-id", type=int)
     download.add_argument("--commit")
     download.add_argument("--artifact-digest")

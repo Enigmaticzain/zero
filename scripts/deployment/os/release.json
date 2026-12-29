@@ -1,5 +1,5 @@
 {
-  "schema": "szm-forge-os-release-input/v1",
+  "schema": "zero-os-release-input/v2",
   "os_version": "0.1.0-alpha",
   "release_channel": "alpha",
   "architecture": "x86_64",
@@ -14,6 +14,27 @@
     "commit": "a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31",
     "artifact_name": "szm-forge-linux-x86_64",
     "artifact_digest": "sha256:36cd1cab9ce77c77e5625089211469c84c04adfcea4bb99112791c8c5eed0662",
-    "selection": "Latest successful full-build run inspected for this initial candidate; identity and digest are checked again during every OS build."
+    "selection": "Approved candidate input only. Change by reviewed revision of this file and wheel lock.",
+    "repository": "Enigmaticzain/szm_forge",
+    "repository_id": 1303727651,
+    "workflow": ".github/workflows/full-build-release.yml",
+    "run_attempt": 1,
+    "artifact_id": 18106959485,
+    "version": "0.3.0",
+    "architecture": "x86_64",
+    "runtime": "noble-cp312",
+    "archive_sha256": "a751e6716b4a2f0d745009d0e80f573da39e6de694efc8614947a722bdd11d6e",
+    "ui_sha256": "cf8cc1e45dab3bbde1c0fb826b039ffbd90b4107b29523f926f273f2fb9bf318",
+    "served_ui_digest": "2ed516e91a57c08ddfe6f99becd952ebb00ea144cb37845745f79b6f659c00ba",
+    "requirements_sha256": "7c03a0e272b89041c0584a1b204c0686e01bba59186a2223bc22e1ca5c33bdef",
+    "wheels_sha256": "0aebabfff3a8b262b09ff4fb7262ec338577ede96f822abca23dc3c9cb8bf277",
+    "cad": {
+      "name": "opencascade_via_cadquery",
+      "cadquery_version": "2.8.0",
+      "ocp_package_version": "7.9.3.1.1",
+      "ocp_runtime_version": "7.9.3.1",
+      "selected_backend": "opencascade",
+      "representation": "exact_brep"
+    }
   }
 }

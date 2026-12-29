@@ -12,6 +12,7 @@ compared afterward. No host disk, bootloader or partition is accessed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -23,7 +24,9 @@ import sys
 import time
 import urllib.request
 
-from os_common import REPO_ROOT, sha256_file, write_json
+from os_common import OS_DIR, REPO_ROOT, release_input, sha256_file, write_json
+from installed import verify_installed
+from identity import check_cad, check_status
 
 
 def free_port() -> int:
@@ -203,7 +206,79 @@ def run_ui_test(output: Path, base_url: str) -> tuple[int, dict]:
         return 1, {"status": "failed", "error": "Playwright UI workflow timed out", "command": command}
 
 
-def main(argv: list[str] | None = None) -> int:
+def matches_identity(event, app):
+    return bool(event and event.get("commit") == app["commit"]
+                and event.get("ui_commit") == app["commit"]
+                and event.get("version") == app["version"]
+                and event.get("ui_sha256") == app["ui_sha256"])
+
+
+def firmware_options(output, firmware):
+    if firmware == "bios":
+        bios = Path("/usr/share/seabios/bios-256k.bin")
+        return ["-bios", str(bios)], {"type": firmware, "sha256": sha256_file(bios)}
+    code = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
+    template = code.with_name("OVMF_VARS_4M.fd")
+    variables = output / "guest-vars.fd"
+    shutil.copyfile(template, variables)
+    return ["-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={code}",
+            "-drive", f"if=pflash,format=raw,unit=1,file={variables}"], {
+        "type": firmware, "sha256": sha256_file(code), "variables_sha256": sha256_file(template)}
+
+
+def process_metrics(pid):
+    result = {}
+    try:
+        base = Path(f"/proc/{pid}")
+        for entry in (base / "status").read_text().splitlines():
+            if entry.startswith("VmHWM:"):
+                result["peak_rss_kib"] = int(entry.split()[1])
+        for entry in (base / "io").read_text().splitlines():
+            key, value = entry.split(":")
+            if key in ("read_bytes", "write_bytes"):
+                result[key] = int(value)
+        stat = (base / "stat").read_text().rsplit(")", 1)[1].split()
+        result["cpu_seconds"] = (int(stat[11]) + int(stat[12])) / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError):
+        pass
+    return result
+
+
+def independent_ui(base_url, app):
+    status = wait_for_http(base_url + "/api/status", 60)
+    if not status:
+        raise ValueError("restricted test channel did not reach native API")
+    observed = check_status(status, app)
+    with urllib.request.urlopen(base_url + "/", timeout=30) as reply:
+        if hashlib.sha256(reply.read()).hexdigest() != app["ui_sha256"]:
+            raise ValueError("served UI bytes differ from approved build")
+    return observed
+
+
+def workspace_cycle(base_url, folder, serial, process, reopen):
+    name = None
+    if reopen:
+        event = wait_for_event(serial, "snapshot_reopened", process, 40)
+        if not event:
+            raise ValueError("guest did not recover a complete snapshot")
+        name = event["name"]
+        from project_store import recover
+        recovered, raw = recover(folder)
+        if recovered.name != name or raw != (folder / "edited.json").read_bytes():
+            raise ValueError("guest recovery differs from the original edited bytes")
+    command = ["node", str(OS_DIR / "workspace.cjs"), base_url,
+               "open" if reopen else "save", str(folder)]
+    if reopen:
+        command.append(name)
+    result = json.loads(subprocess.check_output(command, timeout=180, text=True))
+    if not reopen:
+        exit_event = wait_for_event(serial, "fixture_exit", process, 45)
+        if not exit_event or exit_event["code"] != -9 or not latest_event(read_events(serial), "snapshot_saved"):
+            raise ValueError("missing guest save and unexpected exit proof")
+    return result
+
+
+def main(argv: list[str] | None = None, *, verified=None, workspace=None, reopen=False) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iso", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -211,7 +286,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--memory-mb", type=int, default=3072)
     parser.add_argument("--ui-test", action="store_true")
     parser.add_argument("--accel", choices=["tcg", "kvm"], default="tcg")
+    parser.add_argument("--firmware", choices=["bios", "uefi"], default="bios")
+    parser.add_argument("--interrupt", action="store_true")
+    parser.add_argument("--app-archive", type=Path)
     args = parser.parse_args(argv)
+    if args.ui_test and (args.firmware != "bios" or args.interrupt):
+        parser.error("direct UI diagnostics cannot stand in for firmware or recovery")
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
     iso = args.iso.resolve()
@@ -240,6 +320,21 @@ def main(argv: list[str] | None = None) -> int:
         write_json(output / "vm-run.json", report)
         return 2
 
+    app = release_input()["application"]
+    try:
+        if verified is None:
+            archive = args.app_archive or iso.parent / "application/szm-forge-linux-x86_64.tar.gz"
+            verified = {"sha256": report["iso_sha256"], "installed": verify_installed(iso, archive)}
+        if verified["sha256"] != report["iso_sha256"] or verified["installed"]["approved_application"] != app:
+            raise ValueError("host verification is for a different candidate")
+        report["installed"] = verified["installed"]
+        fw_args, report["firmware"] = firmware_options(output, args.firmware)
+    except Exception as error:
+        report["error"] = f"host verification or firmware unavailable: {error}"
+        write_json(output / "vm-run.json", report)
+        return 2
+    report["boot_path"] = "direct-diagnostic" if args.ui_test else "firmware"
+    report["qemu_version"] = subprocess.check_output([qemu, "--version"], text=True).splitlines()[0]
     boot_override = None
     if args.ui_test:
         if not shutil.which("xorriso"):
@@ -275,8 +370,12 @@ def main(argv: list[str] | None = None) -> int:
         qemu, "-machine", f"q35,accel={args.accel}", "-cpu", "max",
         "-m", str(args.memory_mb), "-smp", "2", "-boot", "d", "-no-reboot",
     ]
+    command += fw_args + ["-vga", "std"]
     if boot_override:
         kernel, initrd, append = boot_override
+        if workspace:
+            append += " forge_workspace_test=1"
+            command += ["-virtfs", f"local,path={workspace},mount_tag=zero-test,security_model=mapped-xattr,id=project"]
         command += ["-kernel", str(kernel), "-initrd", str(initrd), "-append", append]
     command += [
         "-drive", f"file={iso},media=cdrom,readonly=on,format=raw",
@@ -303,25 +402,55 @@ def main(argv: list[str] | None = None) -> int:
             "append": append,
         }
     report["attached_test_disk"] = str(disk)
+    report["recovery"] = "not requested"
+    if args.interrupt:
+        first_start = time.monotonic()
+        with (output / "interrupted.log").open("wb") as first_log:
+            first = subprocess.Popen(command, stdout=first_log, stderr=subprocess.STDOUT)
+            try:
+                event = wait_for_event(serial, "cad_starting", first, args.timeout)
+            finally:
+                first.kill()
+                first.wait(timeout=15)
+        if not event or latest_event(read_events(serial), "forge_ready"):
+            report.update(status="failed", error="could not interrupt during CAD startup")
+            write_json(output / "vm-run.json", report)
+            return 1
+        serial.rename(output / "interrupted-serial.log")
+        report["interrupted_at_seconds"] = time.monotonic() - first_start
+        report["recovery"] = "interrupted; restart attempted"
+    started = time.monotonic()
     with qemu_log.open("wb") as log_stream:
         process = subprocess.Popen(command, stdout=log_stream, stderr=subprocess.STDOUT)
     boot_event = None
     ui_result: dict | None = None
     try:
         boot_event = wait_for_event(serial, "forge_ready", process, args.timeout)
+        report["workspace_seconds"] = round(time.monotonic() - started, 3) if boot_event else None
+        report["qemu_at_readiness"] = process_metrics(process.pid)
         if boot_event is None:
             report["error"] = f"normal Forge launch did not become ready within {args.timeout}s"
             report["serial_tail"] = serial.read_text(encoding="utf-8", errors="replace")[-16000:] if serial.exists() else ""
         elif args.ui_test:
             base_url = f"http://127.0.0.1:{host_port}"
-            status = wait_for_http(base_url + "/api/status", 60)
-            if status is None:
-                report["error"] = "restricted host test channel did not reach the native API"
+            report["host_http_identity"] = independent_ui(base_url, app)
+            if reopen:
+                ui_rc, ui_result = 0, {"status": "passed", "scope": "persistent recovery UI"}
             else:
                 ui_rc, ui_result = run_ui_test(output, base_url)
-                report["ui_test"] = ui_result
-                if ui_rc != 0:
-                    report["error"] = "real UI workflow failed"
+            report["ui_test"] = ui_result
+            if ui_rc != 0:
+                report["error"] = "real UI workflow failed"
+            elif workspace:
+                report["workspace"] = workspace_cycle(base_url, workspace, serial, process, reopen)
+        if boot_event:
+            time.sleep(3)
+            report["qemu_end"] = process_metrics(process.pid)
+            elapsed = time.monotonic() - started
+            if "cpu_seconds" in report["qemu_end"]:
+                report["mean_qemu_cpu_percent_one_core"] = round(report["qemu_end"]["cpu_seconds"] * 100 / elapsed, 2)
+    except Exception as error:
+        report["error"] = str(error)
     finally:
         screenshot = output / "workspace-screen.ppm"
         if monitor.exists() and process.poll() is None:
@@ -347,12 +476,30 @@ def main(argv: list[str] | None = None) -> int:
         hardware_event = latest_event(events, "hardware_detected")
         identity_event = latest_event(events, "forge_identity_verified")
         identity_commit = identity_event.get("commit") if identity_event else None
-        cad_ready = bool(cad_event and cad_event.get("health", {}).get("step_capable") is True)
-        hardware_ready = bool(hardware_event and hardware_event.get("architecture") == "x86_64")
-        identity_ready = bool(
-            identity_event and isinstance(identity_commit, str) and len(identity_commit) == 40
-            and all(character in "0123456789abcdef" for character in identity_commit)
-        )
+        try:
+            check_cad(cad_event["health"], app)
+            cad_ready = True
+        except (KeyError, TypeError, ValueError):
+            cad_ready = False
+        hardware_ready = bool(hardware_event and hardware_event.get("architecture") == "x86_64"
+                              and hardware_event.get("firmware") == args.firmware
+                              and hardware_event.get("os_commit") == verified["installed"]["os_source_commit"]
+                              and isinstance(hardware_event.get("uid"), int) and hardware_event["uid"] > 0
+                              and hardware_event.get("display", "unset") != "unset")
+        identities = [event for event in events if event["event"] == "forge_identity_verified"]
+        identity_ready = len(identities) == 1 and matches_identity(identity_event, app)
+        sequence = ("hardware_detected", "cad_starting", "cad_ready", "forge_starting",
+                    "forge_identity_verified", "forge_ready")
+        ordered = [e["event"] for e in events if e["event"] in sequence] == list(sequence)
+        if ordered:
+            def duration(a, b):
+                return round(latest_event(events, b)["uptime"] - latest_event(events, a)["uptime"], 3)
+            report["guest_seconds"] = {"boot_to_session": hardware_event["uptime"],
+                                       "cad_startup": duration("cad_starting", "cad_ready"),
+                                       "application_startup": duration("forge_starting", "forge_ready")}
+        healthy = bool(ordered and boot_event and boot_event.get("cad_ready") is True
+                       and (not latest_event(events, "recovery")
+                            or (workspace and not reopen and report.get("workspace"))))
         ui_passed = (ui_result or {}).get("status") == "passed"
         disk_after = sha256_file(disk)
         unchanged = disk_before == disk_after
@@ -363,7 +510,7 @@ def main(argv: list[str] | None = None) -> int:
         ui_check = dict(ui_result or {"status": "not_run"})
         ui_check["passed"] = ui_passed
         report["checks"] = {
-            "automatic_forge_launch": {"passed": boot_event is not None},
+            "automatic_forge_launch": {"passed": healthy},
             "exact_cad_ready": {"passed": cad_ready,
                                 "health": cad_event.get("health") if cad_event else None},
             "hardware_detected": {"passed": hardware_ready, "hardware": hardware_event},
@@ -373,10 +520,12 @@ def main(argv: list[str] | None = None) -> int:
             "real_ui_open_edit_save_reopen": ui_check,
             "attached_disk_unchanged": {"passed": unchanged},
         }
-        passed = all((boot_event is not None, unchanged, cad_ready, hardware_ready,
+        passed = all((healthy, not report.get("error"), unchanged, cad_ready, hardware_ready,
                       identity_ready, not args.ui_test or ui_passed))
         if not passed and not report.get("error"):
             report["error"] = "required CAD, hardware, identity, or UI evidence is missing"
+        if args.interrupt and passed:
+            report["recovery"] = "passed"
         report["status"] = "passed" if passed else "failed"
         # QEMU is not physical hardware; never turn this run into a full claim.
         report["full_acceptance"] = "incomplete"

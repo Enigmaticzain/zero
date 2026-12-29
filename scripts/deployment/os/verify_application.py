@@ -19,6 +19,7 @@ import sys
 import tarfile
 import tempfile
 
+from intake import approved_archive
 from os_common import REPO_ROOT, SHA40, sha256_file, write_json
 
 FORBIDDEN_PARTS = {"tests", "test", "__pycache__", "geometry_output", "training"}
@@ -78,6 +79,13 @@ def check_payload(root: Path, expected_commit: str) -> dict:
             raise ValueError(f"credential payload is forbidden: {line}")
     if any(path.is_symlink() for path in root.rglob("*")):
         raise ValueError("symlinks are not allowed in the verified payload")
+    actual = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+    manifest = (root / "RUNTIME-FILES.txt").read_text().splitlines()
+    if sorted(manifest) != sorted(actual - {"RUNTIME-FILES.txt", "SHA256SUMS"}):
+        raise ValueError("runtime inventory is incomplete or duplicated")
+    sums = (root / "SHA256SUMS").read_text().splitlines()
+    if sorted(line[68:] for line in sums if re.match(r"^[a-f0-9]{64}  [.]\/.", line)) != sorted(actual - {"SHA256SUMS"}):
+        raise ValueError("checksum inventory mismatch")
     result = subprocess.run(
         ["sha256sum", "-c", "SHA256SUMS"], cwd=root,
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
@@ -121,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         archive = args.archive.resolve()
         if not archive.is_file():
             raise ValueError(f"archive not found: {archive}")
+        app = approved_archive(archive, args.expected_commit)
         sidecar = Path(str(archive) + ".sha256")
         if sidecar.is_file():
             fields = sidecar.read_text(encoding="utf-8").split()
@@ -138,6 +147,9 @@ def main(argv: list[str] | None = None) -> int:
         if workshop.get("candidate_sha") != args.expected_commit or workshop.get("build_id") != args.expected_commit:
             raise ValueError("identity manifest candidate commit mismatch")
         declared = served["digest"]
+        if (declared != app["served_ui_digest"] or payload["ui_index_sha256"] != app["ui_sha256"]
+                or sha256_file(root / "cad_service/requirements.txt") != app["requirements_sha256"]):
+            raise ValueError("unapproved UI or CAD dependency manifest")
         if not re.fullmatch(r"[0-9a-f]{64}", declared):
             raise ValueError("invalid served UI digest")
         with tempfile.TemporaryDirectory(prefix="szm-workshop-identity-") as temporary:
@@ -156,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         report["checks"].append({"name": "native_ui_identity", "ok": True})
         if not args.skip_native_execution:
             environment = {key: value for key, value in os.environ.items()
-                           if key not in {"SZM_UI_DEV", "SZM_UI_DIST", "SZM_NATIVE_WORKSHOP_UI"}}
+                           if key in {"PATH", "LANG", "LC_ALL", "HOME"}}
             environment["SZM_UI_DIST"] = str(root / "ui")
             native = subprocess.run(
                 [str(root / "SZM_Forge"), "--verify-bundle", args.expected_commit],

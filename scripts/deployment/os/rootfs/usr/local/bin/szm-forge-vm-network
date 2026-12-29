@@ -39,3 +39,10 @@ fi
 # 10.0.2.15. Keep the guest isolated: no gateway, DNS server, or default route.
 ip link set "$selected" up
 ip addr replace 10.0.2.15/24 dev "$selected"
+
+# The disposable integration fixture exports a single directory over virtio.
+# No block device is searched, mounted or formatted.
+if grep -qw forge_workspace_test=1 /proc/cmdline; then
+    mkdir -p /run/zero-fixture
+    mount -t 9p -o trans=virtio,version=9p2000.L,cache=none,nosuid,nodev,noexec zero-test /run/zero-fixture
+fi

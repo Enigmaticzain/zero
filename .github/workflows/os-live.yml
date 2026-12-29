@@ -70,22 +70,29 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      - name: Check image and VM prerequisites
+        run: |
+          python3 -B scripts/deployment/os/build.py check --group image
+          python3 -B scripts/deployment/os/build.py check --group vm
+          test -r /usr/share/OVMF/OVMF_CODE_4M.fd
+          test -r /usr/share/seabios/bios-256k.bin
+
       - name: Download and verify the pinned Forge artifact
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/deployment/os/build.py download-application
+        run: python3 -B scripts/deployment/os/build.py download-application
 
       - name: Build the live chroot and hybrid ISO
         run: |
           mkdir -p build/os
           log=build/os/image-build.log
           status=0
-          sudo -E env \
+          sudo env \
             PATH="$PATH" \
             GIT_CONFIG_COUNT=1 \
             GIT_CONFIG_KEY_0=safe.directory \
             GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
-            python3 scripts/deployment/os/build.py image \
+            python3 -B scripts/deployment/os/build.py image \
               --app-archive "$GITHUB_WORKSPACE/build/os/application/szm-forge-linux-x86_64.tar.gz" \
               >"$log" 2>&1 || status=$?
           cat "$log"
@@ -101,77 +108,40 @@ jobs:
           test -s "$iso"
           sha256sum "$iso" > "$iso.sha256"
           expected="$(cut -d' ' -f1 "$iso.sha256")"
-          python3 scripts/deployment/os/verify_iso.py verify \
+          python3 -B scripts/deployment/os/verify_iso.py verify \
             --iso "$iso" --expected-sha256 "$expected" \
             --report build/os/iso-verification.json
 
       - name: Generate candidate metadata without publication
-        run: python3 scripts/deployment/os/build.py metadata
+        run: python3 -B scripts/deployment/os/build.py metadata
 
-      - name: Boot with no network interface
-        id: offline-vm
-        continue-on-error: true
-        run: |
-          python3 scripts/deployment/os/vm_acceptance.py \
-            --iso build/os/szm-forge-live-x86_64-0.1.0-alpha.hybrid.iso \
-            --output-dir build/os/vm-offline --timeout 360
+      - name: Qualify BIOS, OVMF, offline recovery and restricted UI across boots
+        run: python3 -B scripts/deployment/os/qualify.py
 
-      - name: Exercise the real UI through a restricted VM test channel
-        id: ui-vm
-        continue-on-error: true
-        run: |
-          python3 scripts/deployment/os/vm_acceptance.py \
-            --iso build/os/szm-forge-live-x86_64-0.1.0-alpha.hybrid.iso \
-            --output-dir build/os/vm-ui --timeout 360 --ui-test
-
-      - name: Upload candidate evidence and ISO (never a release)
+      - name: Preserve compact evidence even on failure
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # actions/upload-artifact v4
         with:
-          name: szm-forge-os-candidate-${{ github.run_id }}
-          retention-days: 7
-          if-no-files-found: warn
+          name: zero-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 30
+          if-no-files-found: error
           path: |
-            build/os/*.iso
-            build/os/*.iso.sha256
             build/os/*.json
             build/os/*.log
             build/os/application/*.json
             build/os/application/*.sha256
-            build/os/vm-offline/*.json
-            build/os/vm-offline/serial.log
-            build/os/vm-offline/qemu.log
-            build/os/vm-offline/workspace-screen.ppm
-            build/os/vm-ui/*.json
-            build/os/vm-ui/serial.log
-            build/os/vm-ui/qemu.log
-            build/os/vm-ui/workspace-screen.ppm
-            build/os/vm-ui/ui-playwright.json
-            build/os/vm-ui/ui-playwright.stderr.log
+            build/os/vm-*/*.json
+            build/os/vm-*/*.log
 
-      - name: Require genuine VM and UI evidence
-        if: always()
-        run: |
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          root = Path('build/os')
-          required = {
-              'ISO structure': root / 'iso-verification.json',
-              'offline VM boot': root / 'vm-offline/vm-run.json',
-              'real UI VM workflow': root / 'vm-ui/vm-run.json',
-          }
-          failed = []
-          for label, path in required.items():
-              if not path.is_file():
-                  failed.append(f'{label}: missing {path}')
-                  continue
-              report = json.loads(path.read_text(encoding='utf-8'))
-              status = report.get('status')
-              print(f'{label}: {status}')
-              if status != 'passed':
-                  failed.append(f'{label}: {status}; {report.get("error", "see report")}')
-          if failed:
-              raise SystemExit('\n'.join(failed))
-          print('All required candidate checks passed; independent review and owner release authorization remain separate.')
-          PY
+      - name: Retain candidate ISO and screenshots for independent review
+        if: always() && hashFiles('build/os/*.iso.sha256') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # actions/upload-artifact v4
+        with:
+          name: szm-forge-os-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            build/os/*.iso
+            build/os/*.iso.sha256
+            build/os/vm-*/*.ppm

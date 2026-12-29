@@ -172,8 +172,16 @@ class OSContractTests(unittest.TestCase):
             (wheelhouse / "demo.whl").write_bytes(b"wheel")
             write_json(root / "wheelhouse-provenance.json", {
                 "application_archive_sha256": sha256_file(archive),
+                "requirements_sha256": release_input()["application"]["requirements_sha256"],
+                "wheels": [{"name": "demo.whl", "bytes": 5, "sha256": sha256_file(wheelhouse / "demo.whl")}],
             })
-            self.assertEqual(wheelhouse_for_archive(archive), wheelhouse)
+            import json
+            lock = json.loads((root / "wheelhouse-provenance.json").read_text())["wheels"]
+            with patch("intake.locked_wheels", return_value=lock):
+                self.assertEqual(wheelhouse_for_archive(archive), wheelhouse)
+                (wheelhouse / "demo.whl").write_bytes(b"wrong")
+                with self.assertRaises(RuntimeError):
+                    wheelhouse_for_archive(archive)
             archive.write_bytes(b"different archive")
             with self.assertRaises(RuntimeError):
                 wheelhouse_for_archive(archive)
