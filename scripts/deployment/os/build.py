@@ -230,7 +230,9 @@ def configure_live(live: Path) -> None:
         "--bootstrap", "debootstrap", "--bootstrap-flavour", "minimal",
         "--debian-installer", "false", "--initramfs", "casper", "--initsystem", "systemd",
         "--linux-flavours", "generic", "--linux-packages", "linux-image-generic",
-        "--package-lists", "szm-forge", "--apt-recommends", "false", "--apt-indices", "false",
+        # Local config/package-lists/*.list.chroot files are auto-discovered.
+        # Ubuntu's lb_config rejects the redundant --package-lists option.
+        "--apt-recommends", "false", "--apt-indices", "false",
         "--source", "false", "--memtest", "none", "--checksums", "sha256",
         "--mirror-bootstrap", "http://archive.ubuntu.com/ubuntu/",
         "--parent-mirror-bootstrap", "http://archive.ubuntu.com/ubuntu/",
