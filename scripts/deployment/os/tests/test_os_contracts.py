@@ -43,12 +43,12 @@ class OSContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             host = root / "host-resolv.conf"
-            host.write_text("nameserver 127.0.0.1\nnameserver 8.8.8.8\n", encoding="utf-8")
+            host.write_text("nameserver 127.0.0.1\n", encoding="utf-8")
             chroot = root / "chroot"
             (chroot / "etc").mkdir(parents=True)
             target = chroot / "etc/resolv.conf"
             target.symlink_to("../run/systemd/resolve/stub-resolv.conf")
-            with temporary_chroot_resolver(chroot, host):
+            with temporary_chroot_resolver(chroot, host, "8.8.8.8"):
                 self.assertFalse(target.is_symlink())
                 self.assertEqual(target.read_text(encoding="utf-8"), "nameserver 8.8.8.8\n")
             self.assertTrue(target.is_symlink())

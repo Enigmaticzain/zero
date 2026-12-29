@@ -257,7 +257,8 @@ def configure_live(live: Path) -> None:
 
 
 @contextmanager
-def temporary_chroot_resolver(chroot: Path, host_resolver: Path = Path("/etc/resolv.conf")):
+def temporary_chroot_resolver(chroot: Path, host_resolver: Path = Path("/etc/resolv.conf"),
+                              fallback_nameserver: str | None = None):
     """Provide build-time DNS without retaining host networking in the image.
 
     live-build can leave /etc/resolv.conf missing or as a systemd-resolved
@@ -284,7 +285,17 @@ def temporary_chroot_resolver(chroot: Path, host_resolver: Path = Path("/etc/res
             if not address.is_loopback:
                 nameservers.append(line)
         if not nameservers:
-            raise RuntimeError(f"no usable non-loopback nameserver in {host_resolver}")
+            # GitHub-hosted Azure runners commonly expose only a loopback
+            # systemd-resolved address on the host. That address is not a
+            # nameserver inside a chroot. Use Azure's virtual DNS for this
+            # build-only operation; callers can override it explicitly.
+            fallback = fallback_nameserver or os.environ.get(
+                "SZM_BUILD_DNS_SERVER", "168.63.129.16")
+            try:
+                ipaddress.ip_address(fallback)
+            except ValueError as error:
+                raise RuntimeError(f"invalid fallback nameserver: {fallback!r}") from error
+            nameservers = [f"nameserver {fallback}"]
         if target.is_symlink() or target.exists():
             target.unlink()
         target.write_text("\n".join(nameservers) + "\n", encoding="utf-8")
