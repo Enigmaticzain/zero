@@ -2,22 +2,64 @@
   "task": "ops-zero-qualification",
   "status": "working",
   "base": "7d90df8d38362f66bdde72b49cb31486b4315416",
-  "tested": "7d90df8d38362f66bdde72b49cb31486b4315416",
+  "tested": "534edd6db0dca28524af048c7a4951e2a21a7bb6",
   "owner": "Zero OS engineering (Codex)",
-  "summary": "Qualify the Noble workstation on the existing hybrid image path.",
+  "summary": "Bind an approved Forge release and locked CAD runtime to a Noble ISO, verify installed bytes, boot BIOS and OVMF, and recover a versioned project across a crash and VM restart.",
   "skills": "Reconstruction, secure development, resource sharing, debug and review. Used git grep and owned test fixtures in place of an unavailable graph.",
   "sources_and_rights": "Existing Zero scripts, public upstream docs and authorized Forge build metadata. No Forge changes or release.",
   "decisions": "Retain both firmware targets. Never resolve a latest build. Keep all live sessions temporary by default.",
-  "defects": "Reproduced WF006, a shape-only VM identity check and one-time import hygiene violations on main.",
-  "remaining": "Complete candidate qualification, review historical import findings and obtain independent review.",
-  "next_owner": "Zero OS engineering and independent maintainer reviewer",
-  "resume": "python3 -B scripts/deployment/os/build.py test --static-only",
+  "defects": "WF006 and permissive VM identity repaired. The README-only initial comparison flagged the inherited import. Historical Casper media service failure reproduced and md5sum.txt supplied for retest.",
+  "remaining": "Check the final CI run for media verification and privilege changes, review imported material, obtain independent replay and owner authorization before release. No physical hardware claim.",
+  "next_owner": "Zero OS maintainer for independent boot replay and review",
+  "resume": "python3 -B scripts/deployment/os/build.py test --static-only then inspect the latest OS job on https://github.com/Enigmaticzain/zero/pull/2",
   "rollback": "Revert the qualification changes on a review branch. Keep earlier verified inputs and project backups.",
   "checks": [
     {
       "command": "python3 -B -m unittest discover -s tests/security",
       "expected": "Reproduce WF006 on the inherited main",
       "observed": "One failure among 94 tests, WF006 in os-live.yml",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/build.py test --static-only",
+      "expected": "OS contracts and negative controls pass",
+      "observed": "42 passed on 534edd6db",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/security/security_check.py scan --fail-on error",
+      "expected": "No errors",
+      "observed": "0 errors and 19 inherited optional AI warnings",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B -m unittest discover -s tests/security",
+      "expected": "Policy and dependency fixtures pass",
+      "observed": "95 passed",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B -m unittest scripts.test_repo_guard",
+      "expected": "Guard regressions pass",
+      "observed": "15 passed",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/repo_guard.py --base origin/main --head HEAD",
+      "expected": "No new findings",
+      "observed": "0 findings on 534edd6db",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/security/dependency_diff.py --base origin/main --head HEAD",
+      "expected": "Wheel lock and approval checked",
+      "observed": "2 manifests, 0 errors and 0 warnings",
+      "result": "pass"
+    },
+    {
+      "command": "gh run view 52563260431 --repo Enigmaticzain/zero",
+      "expected": "First candidate boots through BIOS and OVMF, saves and reopens",
+      "observed": "All five runs passed on eefd0f04ed37ab08682d0393c1861eb94ced400c. Compact record in scripts/deployment/os/evidence/first-candidate.json. This run predates 534edd6db.",
       "result": "pass"
     }
   ]
