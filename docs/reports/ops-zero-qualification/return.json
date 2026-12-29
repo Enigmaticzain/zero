@@ -1,0 +1,24 @@
+{
+  "task": "ops-zero-qualification",
+  "status": "working",
+  "base": "7d90df8d38362f66bdde72b49cb31486b4315416",
+  "tested": "7d90df8d38362f66bdde72b49cb31486b4315416",
+  "owner": "Zero OS engineering (Codex)",
+  "summary": "Qualify the Noble workstation on the existing hybrid image path.",
+  "skills": "Reconstruction, secure development, resource sharing, debug and review. Used git grep and owned test fixtures in place of an unavailable graph.",
+  "sources_and_rights": "Existing Zero scripts, public upstream docs and authorized Forge build metadata. No Forge changes or release.",
+  "decisions": "Retain both firmware targets. Never resolve a latest build. Keep all live sessions temporary by default.",
+  "defects": "Reproduced WF006, a shape-only VM identity check and one-time import hygiene violations on main.",
+  "remaining": "Complete candidate qualification, review historical import findings and obtain independent review.",
+  "next_owner": "Zero OS engineering and independent maintainer reviewer",
+  "resume": "python3 -B scripts/deployment/os/build.py test --static-only",
+  "rollback": "Revert the qualification changes on a review branch. Keep earlier verified inputs and project backups.",
+  "checks": [
+    {
+      "command": "python3 -B -m unittest discover -s tests/security",
+      "expected": "Reproduce WF006 on the inherited main",
+      "observed": "One failure among 94 tests, WF006 in os-live.yml",
+      "result": "pass"
+    }
+  ]
+}
