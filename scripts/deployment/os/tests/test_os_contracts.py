@@ -10,7 +10,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from os_common import branding, release_input, safe_relative, sha256_file, write_json
-from build import assemble_hybrid_iso, build_live_payload, find_boot_file, wheelhouse_for_archive
+from build import (assemble_hybrid_iso, build_live_payload, configure_live, find_boot_file,
+                   normalize_casper_uuid, wheelhouse_for_archive)
+from verify_iso import validate_casper_uuid_binding
 
 
 class OSContractTests(unittest.TestCase):
@@ -57,10 +59,49 @@ class OSContractTests(unittest.TestCase):
         commands = [call.args[0] for call in mocked_run.call_args_list]
         self.assertIn(["lb", "binary_rootfs"], commands)
         self.assertIn(["lb", "binary_linux-image"], commands)
+        self.assertIn(["lb", "binary_disk"], commands)
         self.assertNotIn(["lb", "binary"], commands)
         forbidden = {"binary_syslinux", "binary_grub", "binary_grub2", "binary_iso",
                      "binary_tar", "binary_hdd"}
         self.assertFalse(any(len(command) > 1 and command[1] in forbidden for command in commands))
+
+    def test_configure_live_binds_casper_uuid_to_boot_options(self):
+        medium_uuid = "12345678-1234-4123-8234-123456789abc"
+        with tempfile.TemporaryDirectory() as temporary:
+            live = Path(temporary) / "live"
+            with patch("build.run") as mocked_run:
+                self.assertEqual(configure_live(live, medium_uuid), medium_uuid)
+            config_command = mocked_run.call_args.args[0]
+            self.assertEqual(config_command[:2], ["lb", "config"])
+            boot_options = config_command[config_command.index("--bootappend-live") + 1]
+            self.assertIn(f"uuid={medium_uuid}", boot_options)
+            self.assertIn("boot=casper", boot_options)
+
+    def test_casper_uuid_requires_canonical_single_value(self):
+        medium_uuid = "12345678-1234-4123-8234-123456789abc"
+        self.assertEqual(normalize_casper_uuid(medium_uuid.upper()), medium_uuid)
+        for invalid in ("", " 123456781234-4123-8234-123456789abc",
+                        medium_uuid + " ", "not-a-uuid"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                normalize_casper_uuid(invalid)
+
+    def test_iso_uuid_binding_requires_matching_grub_kernel_entries(self):
+        medium_uuid = "12345678-1234-4123-8234-123456789abc"
+        config = f"menuentry 'Forge' {{\n  linux /casper/vmlinuz boot=casper uuid={medium_uuid} --\n}}"
+        self.assertEqual(validate_casper_uuid_binding(config, medium_uuid), medium_uuid)
+        rejected = (
+            config.replace(f"uuid={medium_uuid}", "ignore_uuid"),
+            config.replace(f"uuid={medium_uuid}", "uuid=00000000-0000-4000-8000-000000000000"),
+            config.replace("boot=casper", "boot=live"),
+            config.replace(f" boot=casper uuid={medium_uuid}", ""),
+            config.replace("boot=casper", "boot=casper boot=live"),
+        )
+        for invalid in rejected:
+            with self.subTest(config=invalid), self.assertRaises(ValueError):
+                validate_casper_uuid_binding(invalid, medium_uuid)
+        for invalid_disk in ("", medium_uuid + "\n", "not-a-uuid", medium_uuid.upper()):
+            with self.subTest(disk=invalid_disk), self.assertRaises(ValueError):
+                validate_casper_uuid_binding(config, invalid_disk)
 
     def test_grub_mkrescue_produces_the_hybrid_iso_without_isohybrid(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -77,13 +118,17 @@ class OSContractTests(unittest.TestCase):
                 "OS_VERSION": "0.1.0-alpha",
                 "OS_BOOT_BRANDING": "SZM Forge",
             }
+            medium_uuid = "12345678-1234-4123-8234-123456789abc"
             with patch("build.require"), patch("build.run") as mocked_run:
                 mocked_run.return_value.returncode = 0
-                assemble_hybrid_iso(live, output, brand)
+                assemble_hybrid_iso(live, output, brand, casper_uuid=medium_uuid)
             commands = [call.args[0] for call in mocked_run.call_args_list]
             self.assertEqual(commands[0][:2], ["grub-mkrescue", "-o"])
             self.assertFalse(any(command[0] == "isohybrid" for command in commands))
-            self.assertTrue((live / "iso-root/boot/grub/grub.cfg").is_file())
+            grub_config = (live / "iso-root/boot/grub/grub.cfg").read_text(encoding="utf-8")
+            self.assertEqual(validate_casper_uuid_binding(grub_config, medium_uuid), medium_uuid)
+            self.assertEqual((live / "iso-root/.disk/casper-uuid-generic").read_text(encoding="utf-8"),
+                             medium_uuid + "\n")
 
     def test_serial_evidence_uses_a_dedicated_unprivileged_group(self):
         rootfs = Path(__file__).resolve().parents[1] / "rootfs"

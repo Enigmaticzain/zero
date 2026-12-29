@@ -30,7 +30,7 @@ class VMEvidenceTests(unittest.TestCase):
 
     def test_grub_entry_reuses_the_iso_boot_files(self):
         config = """menuentry 'SZM Forge' {
-  linux /casper/vmlinuz-6.8.0-40-generic boot=casper console=ttyS0 --
+  linux /casper/vmlinuz-6.8.0-40-generic boot=casper uuid=12345678-1234-4123-8234-123456789abc console=ttyS0 --
   initrd /casper/initrd.img-6.8.0-40-generic
 }
 menuentry 'Other' {
@@ -41,13 +41,13 @@ menuentry 'Other' {
         self.assertEqual(
             parse_grub_boot_entry(config),
             ("/casper/vmlinuz-6.8.0-40-generic",
-             ["boot=casper", "console=ttyS0"],
+             ["boot=casper", "uuid=12345678-1234-4123-8234-123456789abc", "console=ttyS0"],
              "/casper/initrd.img-6.8.0-40-generic"),
         )
 
     def test_direct_ui_boot_adds_only_the_test_flag(self):
         config = """menuentry 'SZM Forge' {
-  linux /casper/vmlinuz-test boot=casper console=ttyS0 --
+  linux /casper/vmlinuz-test boot=casper uuid=12345678-1234-4123-8234-123456789abc console=ttyS0 --
   initrd /casper/initrd.img-test
 }
 """
@@ -65,6 +65,7 @@ menuentry 'Other' {
             self.assertEqual(kernel.name, "vmlinuz-test")
             self.assertEqual(initrd.name, "initrd.img-test")
             self.assertIn("boot=casper", append)
+            self.assertIn("uuid=12345678-1234-4123-8234-123456789abc", append)
             self.assertTrue(append.endswith("forge_vm_test=1"))
             self.assertNotIn(" --", append)
 

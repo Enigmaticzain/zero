@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 import zipfile
 from typing import Iterable
 
@@ -263,7 +264,21 @@ def build_forge(args: argparse.Namespace) -> Path:
             run(["git", "worktree", "remove", "--force", str(source)], cwd=REPO_ROOT, check=False)
 
 
-def configure_live(live: Path) -> None:
+def normalize_casper_uuid(value: str | None = None) -> str:
+    """Return the canonical UUID used to bind the live medium to casper."""
+    if value is None:
+        return str(uuid.uuid4())
+    if value != value.strip():
+        raise ValueError("casper UUID must not contain surrounding whitespace")
+    try:
+        parsed = uuid.UUID(value)
+    except (ValueError, AttributeError) as error:
+        raise ValueError(f"invalid casper UUID: {value!r}") from error
+    return str(parsed)
+
+
+def configure_live(live: Path, casper_uuid: str | None = None) -> str:
+    casper_uuid = normalize_casper_uuid(casper_uuid)
     if live.exists():
         shutil.rmtree(live)
     live.mkdir(parents=True)
@@ -290,7 +305,7 @@ def configure_live(live: Path) -> None:
         "--parent-mirror-chroot-security", "http://security.ubuntu.com/ubuntu/",
         "--mirror-binary-security", "http://security.ubuntu.com/ubuntu/",
         "--parent-mirror-binary-security", "http://security.ubuntu.com/ubuntu/",
-        "--bootappend-live", "boot=casper username=forge hostname=szm-forge union=overlay console=tty0 console=ttyS0",
+        "--bootappend-live", f"boot=casper username=forge hostname=szm-forge union=overlay console=tty0 console=ttyS0 uuid={casper_uuid}",
         "--iso-application", brand["OS_BOOT_BRANDING"], "--iso-volume", "SZM_FORGE_LIVE",
         "--iso-publisher", "SZM Forge unapproved live candidate",
     ]
@@ -298,6 +313,7 @@ def configure_live(live: Path) -> None:
     package_dir = live / "config/package-lists"
     package_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(OS_DIR / "config/package-lists/szm-forge.list.chroot", package_dir / "szm-forge.list.chroot")
+    return casper_uuid
 
 
 def prepare_chroot(chroot: Path, payload_root: Path, app_commit: str, os_commit: str,
@@ -392,6 +408,10 @@ def build_live_payload(live: Path) -> None:
         run(["lb", "binary_rootfs"], cwd=live)
         run(["lb", "binary_manifest"], cwd=live)
         run(["lb", "binary_linux-image"], cwd=live)
+        # live-build's disk stage extracts the initramfs casper identity into
+        # .disk/casper-uuid-* when available. assemble_hybrid_iso later removes
+        # stale values and writes the exact UUID used in every GRUB entry.
+        run(["lb", "binary_disk"], cwd=live)
         completed = True
     finally:
         (live / ".stage/chroot_archives").unlink(missing_ok=True)
@@ -404,7 +424,9 @@ def build_live_payload(live: Path) -> None:
                       file=sys.stderr)
 
 
-def assemble_hybrid_iso(live: Path, output: Path, brand: dict) -> Path:
+def assemble_hybrid_iso(live: Path, output: Path, brand: dict,
+                        casper_uuid: str | None = None) -> Path:
+    casper_uuid = normalize_casper_uuid(casper_uuid)
     require(["grub-mkrescue", "xorriso"])
     binary = live / "binary"
     if not binary.is_dir():
@@ -420,9 +442,19 @@ def assemble_hybrid_iso(live: Path, output: Path, brand: dict) -> Path:
         shutil.rmtree(grub_dir)
     grub_dir.mkdir(parents=True)
     (iso_root / "EFI/BOOT").mkdir(parents=True, exist_ok=True)
-    (iso_root / ".disk").mkdir(exist_ok=True)
-    (iso_root / ".disk/info").write_text(f"{brand['OS_INTERNAL_ID']} {brand['OS_VERSION']}\n", encoding="utf-8")
-    common = "boot=casper username=forge hostname=szm-forge union=overlay console=tty0 console=ttyS0"
+    disk = iso_root / ".disk"
+    disk.mkdir(exist_ok=True)
+    # Do not retain a UUID extracted by an earlier live-build stage. Casper
+    # accepts a medium when any .disk/casper-uuid-* value matches, so stale
+    # identities would make the binding ambiguous.
+    for stale in disk.glob("casper-uuid*"):
+        stale.unlink()
+    (disk / "casper-uuid-generic").write_text(f"{casper_uuid}\n", encoding="utf-8")
+    (disk / "info").write_text(f"{brand['OS_INTERNAL_ID']} {brand['OS_VERSION']}\n", encoding="utf-8")
+    # casper's uuid= argument overrides conf/uuid.conf in the initramfs. This
+    # binds the exact medium without repacking a compressed/multi-segment
+    # initramfs, and a missing/mismatched .disk value still fails closed.
+    common = f"boot=casper username=forge hostname=szm-forge union=overlay console=tty0 console=ttyS0 uuid={casper_uuid}"
     config = f"""set timeout=5
 set default=0
 insmod all_video
@@ -472,17 +504,18 @@ def image_command(args: argparse.Namespace) -> Path:
         run([sys.executable, "-B", str(OS_DIR / "verify_application.py"), "--archive", str(archive),
              "--expected-commit", app_commit, "--extract-dir", str(payload), "--report", str(report)])
         live = BUILD_ROOT / "live"
-        configure_live(live)
+        casper_uuid = configure_live(live)
         run(["lb", "bootstrap"], cwd=live)
         run(["lb", "chroot"], cwd=live)
         prepare_chroot(live / "chroot", payload / "szm-forge", app_commit, os_commit, wheelhouse)
         build_live_payload(live)
-        iso = assemble_hybrid_iso(live, BUILD_ROOT / ISO_NAME, branding())
+        iso = assemble_hybrid_iso(live, BUILD_ROOT / ISO_NAME, branding(), casper_uuid=casper_uuid)
     verification = json.loads((BUILD_ROOT / "application-verification.json").read_text(encoding="utf-8"))
     write_json(BUILD_ROOT / "image-build.json", {
         "status": "built_not_tested", "iso": str(iso), "iso_sha256": sha256_file(iso),
         "iso_bytes": iso.stat().st_size, "application_commit": app_commit,
         "application_verification": verification.get("verdict"),
+        "casper_uuid": casper_uuid, "casper_uuid_file": ".disk/casper-uuid-generic",
         "os_source_commit": os_commit, "base": release_input()["base"],
     })
     if os.environ.get("SUDO_UID") and os.environ.get("SUDO_GID"):
