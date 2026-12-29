@@ -405,7 +405,7 @@ def build_live_payload(live: Path) -> None:
 
 
 def assemble_hybrid_iso(live: Path, output: Path, brand: dict) -> Path:
-    require(["grub-mkrescue", "isohybrid", "xorriso"])
+    require(["grub-mkrescue", "xorriso"])
     binary = live / "binary"
     if not binary.is_dir():
         raise RuntimeError(f"live-build binary directory is missing: {binary}")
@@ -444,8 +444,10 @@ menuentry '{brand['OS_BOOT_BRANDING']} — serial diagnostics' {{
     (grub_dir / "grub.cfg").write_text(config, encoding="utf-8")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.unlink(missing_ok=True)
+    # grub-mkrescue creates the BIOS/UEFI El Torito images and the hybrid
+    # disk/pendrive layout when both GRUB platforms are installed. Running
+    # isohybrid afterwards is invalid: that tool requires an ISOLINUX image.
     run(["grub-mkrescue", "-o", str(output), str(iso_root)])
-    run(["isohybrid", str(output)])
     run(["xorriso", "-indev", str(output), "-report_el_torito", "plain"], capture=True)
     return output
 

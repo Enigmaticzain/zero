@@ -10,7 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from os_common import branding, release_input, safe_relative, sha256_file, write_json
-from build import build_live_payload, find_boot_file, wheelhouse_for_archive
+from build import assemble_hybrid_iso, build_live_payload, find_boot_file, wheelhouse_for_archive
 
 
 class OSContractTests(unittest.TestCase):
@@ -61,6 +61,29 @@ class OSContractTests(unittest.TestCase):
         forbidden = {"binary_syslinux", "binary_grub", "binary_grub2", "binary_iso",
                      "binary_tar", "binary_hdd"}
         self.assertFalse(any(len(command) > 1 and command[1] in forbidden for command in commands))
+
+    def test_grub_mkrescue_produces_the_hybrid_iso_without_isohybrid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            live = root / "live"
+            casper = live / "binary/casper"
+            casper.mkdir(parents=True)
+            (casper / "vmlinuz-6.8.0-40-generic").write_bytes(b"kernel")
+            (casper / "initrd.img-6.8.0-40-generic").write_bytes(b"initrd")
+            (live / "binary/filesystem.squashfs").write_bytes(b"payload")
+            output = root / "candidate.hybrid.iso"
+            brand = {
+                "OS_INTERNAL_ID": "szm-forge-live",
+                "OS_VERSION": "0.1.0-alpha",
+                "OS_BOOT_BRANDING": "SZM Forge",
+            }
+            with patch("build.require"), patch("build.run") as mocked_run:
+                mocked_run.return_value.returncode = 0
+                assemble_hybrid_iso(live, output, brand)
+            commands = [call.args[0] for call in mocked_run.call_args_list]
+            self.assertEqual(commands[0][:2], ["grub-mkrescue", "-o"])
+            self.assertFalse(any(command[0] == "isohybrid" for command in commands))
+            self.assertTrue((live / "iso-root/boot/grub/grub.cfg").is_file())
 
     def test_wheelhouse_must_match_application_archive(self):
         with tempfile.TemporaryDirectory() as temporary:
