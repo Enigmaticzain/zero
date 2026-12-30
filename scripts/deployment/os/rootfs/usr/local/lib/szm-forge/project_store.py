@@ -106,12 +106,17 @@ def decode(raw):
     return doc
 
 
-def read_project(path, *, dir_fd=None):
+def _read_bytes(path, dir_fd):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
     with os.fdopen(fd, "rb") as stream:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError("Choose a regular project file.")
         raw = stream.read(LIMIT + 1)
+    return raw
+
+
+def read_project(path, *, dir_fd=None):
+    raw = _read_bytes(path, dir_fd)
     match = SNAPSHOT.fullmatch(Path(path).name)
     if match and hashlib.sha256(raw).hexdigest() != match[2]:
         raise ValueError("Snapshot checksum mismatch. Choose an earlier revision.")
@@ -193,7 +198,9 @@ def save(directory: Path, raw: bytes):
         try:
             os.unlink(temporary, dir_fd=fd)
             os.fsync(fd)
-            if _verified(fd, target) != raw or not os.path.samestat(os.stat(directory), os.fstat(fd)):
+            # Exact equality to the validated input also binds its precomputed
+            # digest. Avoid constructing another full CAD object graph here.
+            if _read_bytes(target, fd) != raw or not os.path.samestat(os.stat(directory), os.fstat(fd)):
                 raise ValueError("Workspace changed during save.")
         except (OSError, ValueError, OverflowError) as exc:
             raise OSError("Revision published but durability or readback uncertain. Check history before retrying.") from exc

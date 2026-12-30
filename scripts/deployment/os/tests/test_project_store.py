@@ -113,3 +113,8 @@ store.save(Path(sys.argv[1]), sys.stdin.buffer.read())
         with self.assertRaises(ValueError):
             store.save(self.folder, raw(2))
         self.intact()
+
+    def test_different_published_bytes_never_report_success(self):
+        with patch("project_store._read_bytes", return_value=raw(7)), self.assertRaisesRegex(OSError, "readback"):
+            store.save(self.folder, raw(2))
+        self.assertEqual(store.recover(self.folder, self.first.name), (self.first, raw()))

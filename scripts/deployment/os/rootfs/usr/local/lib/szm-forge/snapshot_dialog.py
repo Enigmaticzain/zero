@@ -47,10 +47,10 @@ def show(shell):
         names[:] = [p.name for p in store.snapshots(directory)]
         history.delete(0, "end")
         for name in names:
-            history.insert("end", f"Revision {int(name[:12])}    SHA-256 {name[13:29]}…")
+            history.insert("end", f"Revision {int(name[:12])}    SHA-256 {name[13:29]}...")
         if names:
             history.selection_set(0)
-        status.configure(text=f"{storage_status(directory)}\n{count} files · {size:,} bytes · "
+        status.configure(text=f"{storage_status(directory)}\n{count} files | {size:,} bytes | "
                               f"{shutil.disk_usage(directory).free // 1024**2:,} MiB free")
 
     def run(action):
