@@ -139,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
             if fields[0].lower() != sha256_file(archive):
                 raise ValueError("application archive does not match its SHA-256 sidecar")
             report["checks"].append({"name": "archive_sidecar", "ok": True})
-        root = extract_tar_safely(archive, args.extract_dir)
+        root = extract_tar_safely(archive, args.extract_dir.resolve())
         payload = check_payload(root, args.expected_commit)
         report["payload"] = payload
         report["checks"].append({"name": "payload_inventory_checksums_and_identity", "ok": True})
