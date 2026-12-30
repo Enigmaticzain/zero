@@ -1,48 +1,144 @@
 {
   "task": "ops-zero-workstation",
-  "status": "working",
+  "status": "blocked",
   "base": "870c556cd711d15c9fd3d32e10c0fe8c60b70f2c",
-  "tested": "617ebe023dadfc14c9c7a7fd09d10a461cd1213e",
-  "owner": "ZERO workstation maintenance (Codex)",
-  "summary": "Enigmaticzain/zero feat/zero-workstation PR #3 depends on #2. Added preflight, explicit revision selection, verified backups, durable escrow, paired benchmark, assembly browser exercise and disposable rollback checks.",
-  "skills": "Reconstruction, resource sharing, secure development and scoped source tracing from supervisor to project_store. No code graph installed.",
-  "sources_and_rights": "Use existing ZERO code and approved Forge a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31 interfaces. No third party imports or distribution.",
-  "decisions": "Keep snapshots byte-exact. Use the real Forge v1 importer as the acceptance oracle. Keep PR #2 independent.",
-  "defects": "ZW01 high. Earlier snapshots could pass byte checks with invalid units, missing references, mesh damage or absent timestamps. Added preflight and actual Forge importer controls.",
-  "remaining": "Verify exact submitted revision including Noble firmware and UI matrix. Separate maintainer review pending. Retain original ZIP 18166361539 privately by 2027-01-05T17:10:50Z. No release.",
-  "next_owner": "ZERO workstation implementer then independent maintainer",
+  "tested": "95a86f79d8ce4721a91ac86f6f4762e9ea8b3791",
+  "owner": "ZERO workstation maintenance",
+  "summary": "Enigmaticzain/zero feat/zero-workstation draft PR #3 on #2. Explicit Forge revision history, interruption and damage recovery, verified backups, user confirmation, package readback, offline escrow and rollback checks. OS source 05f51a7d3cf3d0e1f091d5af6643306a3ff4d9d6. See progress.md and validation.json for evidence. The PR records the exact submitted head.",
+  "skills": "Feature reconstruction followed the approved Forge importer. Source exploration and debugging isolated invalid latest selection. Safe refactoring kept the file format and service boundary. Secure development tested refusal, redaction and immutable input selection. Resource sharing separated worktrees and reviewers. Change review reproduced and repaired the v3 audit defect. Manual read-only interface reconstruction used upstream source and approved bytes. A separate agent checked the final original ZIP against the records and found no discrepancy in events, hashes, geometry, package counts or timing. This was a technical review only.",
+  "sources_and_rights": "Approved Forge a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31, run 52430987941, artifact 18106959485. Verified 60 locked wheels. See reuse.md, components.json and scripts/deployment/os/RESEARCH.md. No new runtime dependencies or authority to redistribute. Embedded, firmware, license and source review still required.",
+  "decisions": "Keep Noble x86_64, existing Python supervisor and original Forge v1 bytes. No user disk discovery. Lock, sync, publish without replacement and read back. Use the real importer and guest UI. Test architecture and rollback only in a disposable fixture. Separate UI and firmware evidence. Keep the dependency unchanged.",
+  "defects": "ZW01–11 in defects.md cover invalid selection, bounds, uncertain writes, backup, geometry, UI, escrow, inventory, relative verification, evidence and rollback. Reviewer-reported mesh, digest and consistent geometry controls repaired. ZW12–16 retain custody, repository hygiene, optional AI, isolation and platform checks.",
+  "remaining": "Blocked on independent maintainer replay and integration decision after #2. Preserve candidate 18166361539 privately by 2027-01-05 17:10:50 UTC, then all listed IDs by their exact expiries. See replay.md. No durable mirror, physical storage, ARM64, production update, signed boot, full dependency closure or release approval.",
+  "next_owner": "Private artifact custodian first, then an independent ZERO maintainer for exact ISO replay and the authorized integrator after PR #2.",
   "resume": "python3 -B scripts/deployment/os/build.py test --static-only",
-  "rollback": "Retain all exported data. Use the unchanged #2 tree for baseline replay.",
+  "rollback": "Preserve exports and verified copies. Replay the unchanged dependency 870c556cd711d15c9fd3d32e10c0fe8c60b70f2c separately using its exact approved input. Review older files in Forge. No shared reset, disk change or migration.",
   "checks": [
     {
       "command": "python3 -B scripts/deployment/os/build.py test --static-only",
-      "expected": "Existing OS checks pass",
-      "observed": "Exit 0, 42 tests at base",
+      "expected": "OS regression suite passes",
+      "observed": "Exit 0. 42 at baseline and 63 on the reviewed code. Local Python 3.12.14. Earlier five replay controls correctly failed before 968b7206.",
       "result": "pass"
     },
     {
-      "command": "python3 -B scripts/deployment/os/audit.py $EVIDENCE --revision 5c3cdd3aec97b2755c2facb52e135f60f5b0cf01 --iso-sha256 f3da8591b36801eacdd5f2642758c64c2043a56f6895e76e618d0d81a2cf3dfa",
-      "expected": "Prior compact evidence consistent",
-      "observed": "Exit 0 on verified ZIP 18163834776, compare.py also passed. No fresh boot yet.",
+      "command": "python3 -B scripts/security/security_check.py scan --fail-on error",
+      "expected": "No policy errors",
+      "observed": "Exit 0. 19 inherited PY003 warnings. No scanner exemptions added.",
       "result": "pass"
     },
     {
-      "command": "python3 -B scripts/deployment/os/build.py test --static-only",
-      "expected": "OS suite passes",
-      "observed": "Exit 0, 58 tests including update controls.",
+      "command": "python3 -B scripts/security/security_check.py shai-hulud",
+      "expected": "No matching active indicator",
+      "observed": "Exit 0. Seven active lockfiles. Limited to dated indicators.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B -m unittest discover -s tests/security",
+      "expected": "Security tests pass",
+      "observed": "Exit 0. 96 tests including unsafe input and link controls.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B -m unittest scripts.test_repo_guard",
+      "expected": "Guard tests pass",
+      "observed": "Exit 0. 15 tests.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/repo_guard.py --base origin/main --head HEAD",
+      "expected": "No path findings",
+      "observed": "Exit 0. Also zero findings at the scoped branch base.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/security/dependency_diff.py --base origin/main --head HEAD",
+      "expected": "Manifests reviewed",
+      "observed": "Exit 0. Two changed across the dependency and follow-up, zero errors or warnings.",
+      "result": "pass"
+    },
+    {
+      "command": "node --check scripts/deployment/os/workspace.cjs",
+      "expected": "UI test parses",
+      "observed": "Exit 0. Browser save, open, edit and verify also passed using the verified UI on loopback.",
       "result": "pass"
     },
     {
       "command": "python3 -B scripts/deployment/os/tests/forge_roundtrip.py",
-      "expected": "Edited v1 assembly survives reload and fallback",
-      "observed": "Exit 0 using Node 24 and pinned three. Seven refusals.",
+      "expected": "Actual Forge v1 codec preserves assembly identity and refuses bad exports",
+      "observed": "Exit 0. Node 24.22.3, ZERO_THREE pointing to locked three 0.185.1. Six fresh processes, seven negative controls and exact bytes checked.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/escrow.py \"$SOURCE\" \"$RESTORED\"",
+      "expected": "Private copy and clean restore agree with reviewed tar and lock",
+      "observed": "Exit 0 on each of two transfers to fresh temporary destinations. Source acquisition to escrow, escrow to restored folder.",
       "result": "pass"
     },
     {
       "command": "python3 -B scripts/deployment/os/escrow.py --verify-only \"$RESTORED\"",
-      "expected": "Restored tar and all 60 wheels match",
-      "observed": "Exit 0 on private disposable copy. No long-term storage established.",
+      "expected": "Restore verified independently of local sidecar",
+      "observed": "Exit 0. Tar 17193459 bytes and 60 wheels 476867425 bytes matched. No durable storage claimed.",
       "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/update_trial.py",
+      "expected": "Retain A on interruption or health failure, promote valid B only",
+      "observed": "Exit 0. Signed aarch64, downgrade, payload and signature refused. Separate project unchanged throughout. OpenSSL 3.5.7.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/recovery_bench.py \"$PRIOR_MODULE\"",
+      "expected": "Measure same-machine paired save, recovery and fallback",
+      "observed": "Exit 0. 20 alternating samples after two warmups for each of two independent pairs. See benchmarks.json for medians and ranges.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/audit.py \"$EVIDENCE\" --revision 5c3cdd3aec97b2755c2facb52e135f60f5b0cf01 --iso-sha256 f3da8591b36801eacdd5f2642758c64c2043a56f6895e76e618d0d81a2cf3dfa",
+      "expected": "Five coherent profiles for independently selected run 52567825712",
+      "observed": "Exit 0 on verified compact archive 18163834776. Fresh boot by an outside maintainer remains separate.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/audit.py \"$EVIDENCE\" --revision f664787e1c11bbf7d1abe0bb6bc5786b074c8e8a --iso-sha256 7abee878d633d0e6f61f954b4f8039d6a4c243afe8d85e1826586f4876f919c5",
+      "expected": "Five coherent profiles for independently selected run 52698637763",
+      "observed": "Exit 0 on verified compact archive 18220313452. Fresh boot by an outside maintainer remains separate.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/audit.py \"$EVIDENCE\" --revision 5706ec9a55732e2e58afffb45fa832f288634aed --iso-sha256 121620f12485474fbf1b42a1f28f591a73ebee6775005c5827362cd857e79b72",
+      "expected": "Five coherent profiles for independently selected run 52755036044",
+      "observed": "Exit 0 on verified compact archive 18243884359. Fresh boot by an outside maintainer remains separate.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/audit.py \"$EVIDENCE\" --revision 05f51a7d3cf3d0e1f091d5af6643306a3ff4d9d6 --iso-sha256 a52bab46777166027ef812aae44f3e62649c6d7b650dc565fb8a4031a825da99",
+      "expected": "Five coherent profiles for independently selected run 52759118547",
+      "observed": "Exit 0 on verified compact archive 18245798653. Fresh boot by an outside maintainer remains separate.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/compare.py \"$EVIDENCE\" | cmp - \"$EVIDENCE/performance.json\"",
+      "expected": "Reproduce hosted metrics",
+      "observed": "Exit 0 for each archived run in validation.json. Hosted runner timing differences are descriptive only.",
+      "result": "pass"
+    },
+    {
+      "command": "gh workflow run os-live.yml --repo Enigmaticzain/zero --ref feat/zero-workstation",
+      "expected": "Build and verify one ISO per code revision, including all five cold profiles",
+      "observed": "Success on 52698637763, 52755036044 and 52759118547. Final package readback 496 dpkg, 61 Python, one Forge. Cube to 150 and 175 mm, failed third revision, fallback to second. Guide on host storage. All unrelated disk digests equal.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/build.py all --run-vm",
+      "expected": "Fresh independent rebuild using the single-command wrapper",
+      "observed": "Local VM prerequisites lacked QEMU. CI exercised the individual build and qualification stages on Noble. Independent operator rebuild outstanding.",
+      "result": "not-run"
+    },
+    {
+      "command": "gh api repos/Enigmaticzain/zero/actions/artifacts/18166361539/zip > \"$PRIVATE_NEW_FILE\"",
+      "expected": "Confirm a permanent private copy of the original ISO archive",
+      "observed": "Redirect returned HTTP 403. Large-file connector unavailable for this archive. GitHub authenticated metadata confirmed. No authorized permanent storage established. Follow replay.md.",
+      "result": "fail"
     }
   ]
 }
