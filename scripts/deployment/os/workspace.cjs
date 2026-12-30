@@ -2,7 +2,7 @@
 const {chromium, expect} = require('../../../new ui/node_modules/@playwright/test');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const [url, operation, directory] = process.argv.slice(2);
+const [url, operation, argument, target] = process.argv.slice(2);
 async function run() {
   const browser = await chromium.launch();
   try {
@@ -12,7 +12,10 @@ async function run() {
     const files = () => button('IMPORT / ADD').click();
     await page.goto(url);
     await files();
-    const prior = operation === 'open' ? fs.readFileSync(directory + '/' + process.argv[5]) : null;
+    // Guide exports go through the same File dialog as the cube, in a clean
+    // profile each time. The host passes only its synthetic test bytes on stdin.
+    const guide = operation === 'guide';
+    const prior = guide ? fs.readFileSync(0) : operation === 'open' ? fs.readFileSync(argument + '/' + target) : null;
     if (prior) {
       await page.getByLabel('Project file').setInputFiles({
         name:'zero.szm-project.json', mimeType:'application/json', buffer:prior});
@@ -20,14 +23,24 @@ async function run() {
       await button('Open example project').click();
     }
     await expect(page.getByRole('dialog')).toHaveCount(0, {timeout:60000});
-    for (const n of ['CREATION MODULES','GEOMETRY','MESH','Imported Cube 10 mm']) await button(n).click();
+    const selected = guide ? 'Adjustable stop' : 'Imported Cube 10 mm';
+    for (const n of ['CREATION MODULES','GEOMETRY','MESH',selected]) await button(n).click();
     const input = page.locator('xpath=//span[normalize-space()="POS X"]/following-sibling::input');
-    await expect(input).toHaveValue(prior ? '150.0' : '100.0');
-    if (!prior) await input.fill('150');
+    const before = guide ? Number(argument) : prior ? 150 : 100;
+    const after = guide ? Number(target) : 150;
+    await expect(input).toHaveValue(before.toFixed(1));
+    if (before !== after) await input.fill(String(after));
+    await expect.poll(async () => Number(await input.inputValue())).toBe(after);
+    const capture = guide && before !== after ? await page.screenshot({type:'png'}) : null;
     await files();
     const pending = page.waitForEvent('download');
     await button('Save project file').click();
     const raw = fs.readFileSync(await (await pending).path());
+    if (guide) {
+      assert(raw.length < 1024 ** 2 && (!capture || capture.length <= 4 * 1024 ** 2));
+      console.log(JSON.stringify({raw:raw.toString('base64'), png:capture?.toString('base64')}));
+      return;
+    }
     function geometry(bytes) {
       const doc = JSON.parse(bytes);
       assert.equal(doc.version, 1);
@@ -43,9 +56,9 @@ async function run() {
     assert.equal(parts.find(p => p !== cube).size.x, 100);
     if (prior) assert.deepEqual(parts, geometry(prior));
     else {
-      fs.writeFileSync(directory + '/.incoming', raw, {mode:0o644});
-      fs.chmodSync(directory + '/.incoming', 0o644);
-      fs.renameSync(directory + '/.incoming', directory + '/edited.json');
+      fs.writeFileSync(argument + '/.incoming', raw, {mode:0o644});
+      fs.chmodSync(argument + '/.incoming', 0o644);
+      fs.renameSync(argument + '/.incoming', argument + '/edited.json');
     }
     console.log(JSON.stringify({operation, parts}));
   } finally {

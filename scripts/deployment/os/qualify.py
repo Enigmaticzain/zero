@@ -45,7 +45,7 @@ def main(archive=None):
     if not (report["status"] == "passed" and image["iso_sha256"] == report["sha256"] == digest
             and image["approved_application"] == release_input()["application"]):
         raise ValueError("stale or unverified image")
-    manifest = {"schema": "zero-qualification/v1", "status": "incomplete", "publication": False,
+    manifest = {"schema": "zero-qualification/v2", "status": "incomplete", "publication": False,
                 "image": image, "release": release_input(), "profiles": {}, "errors": {},
                 "inventory_sha256": sha256_file(BUILD_ROOT / "dependencies.json"),
                 "sbom_sha256": sha256_file(BUILD_ROOT / "sbom.cdx.json")}
@@ -56,6 +56,8 @@ def main(archive=None):
         raise ValueError("wrong OS source revision")
     manifest["installed"] = installed
     with tempfile.TemporaryDirectory(dir=BUILD_ROOT) as private:
+        guide = Path(private) / "guide"
+        guide.mkdir(mode=0o700)
         share = Path(private) / "project"
         share.mkdir()
         share.chmod(0o777)  # private parent 0700, synthetic user IDs in the VM
@@ -71,11 +73,17 @@ def main(archive=None):
                 vm_file.unlink(missing_ok=True)
                 code = vm_acceptance.main(args, verified={"sha256": digest, "installed": installed},
                                           workspace=share if "--ui-test" in flags else None,
+                                          guide=guide if "--ui-test" in flags else None,
                                           reopen=name == "reopen")
                 evidence = json.loads(vm_file.read_text())
                 if code:
                     raise ValueError(evidence.get("error", "VM blocked"))
                 check_profile(name, evidence, digest)
+                if name == "reopen":
+                    before = manifest["profiles"]["ui"]["workspace"]["assembly"]
+                    after = evidence["workspace"]["assembly"]
+                    if before["first_sha256"] != after["first_sha256"] or before["parts"] != after["parts"]:
+                        raise ValueError("guide changed across boots")
                 manifest["profiles"][name] = {k: evidence.get(k) for k in (
                     "firmware", "workspace_seconds", "qemu_at_readiness", "guest_seconds", "network",
                     "recovery", "workspace", "boot_path", "qemu_version", "mean_qemu_cpu_percent_one_core")}

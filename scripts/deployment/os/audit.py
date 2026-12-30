@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Replay evidence checks against an independently selected ISO digest and OS revision."""
 import argparse
+import base64
+import hashlib
 from pathlib import Path
 
 from os_common import SHA40, SHA256, load_json, release_input, sha256_file
 from qualify import PROFILES, check_profile
-from vm_acceptance import check_cad, matches_identity
+from vm_acceptance import check_cad, matches_identity, guide_project
 
 
 def validate_boot(name, vm, app, revision, digest):
@@ -49,13 +51,37 @@ def validate_boot(name, vm, app, revision, digest):
         raise ValueError("no guest reopen")
 
 
+def validate_assembly(root, profiles):
+    first = profiles["ui"]["workspace"]["assembly"]
+    last = profiles["reopen"]["workspace"]["assembly"]
+    for name, record in (("ui", first), ("reopen", last)):
+        path = root / f"vm-{name}" / "assembly-screen.json"
+        if path.stat().st_size > 6 * 1024**2:
+            raise ValueError("oversize screenshot record")
+        capture = load_json(path)
+        png = base64.b64decode(capture["base64"], validate=True)
+        if (capture["mime"] != "image/png" or not png.startswith(b"\x89PNG\r\n\x1a\n")
+                or hashlib.sha256(png).hexdigest() != record["capture_sha256"]
+                or record["storage"] != "host-project-store" or record["parts"] != guide_project(40)["bodyParts"]
+                or not SHA256.fullmatch(record["first_sha256"]) or record["seconds"] <= 0):
+            raise ValueError("incorrect assembly, capture or storage evidence")
+    if (not SHA256.fullmatch(last["second_sha256"]) or last["second_sha256"] == first["first_sha256"]
+            or last["second_parts"] != guide_project(55)["bodyParts"]
+            or not first["first_sha256"] == last["first_sha256"] == last["fallback_sha256"]):
+        raise ValueError("incorrect second edit or damaged-revision fallback")
+
+
 def audit(root, revision, digest):
     if not SHA40.fullmatch(revision) or not SHA256.fullmatch(digest):
         raise ValueError("full SHA-1 revision and SHA-256 ISO digest required")
     run = load_json(root / "qualification.json")
     image = run["image"]
     app = release_input()["application"]
-    if not (run["schema"] == "zero-qualification/v1" and run["status"] == "passed"
+    # The pre-workstation audit format has no assembly or capture. Never
+    # accept it as proof for a newly built workstation.
+    legacy = revision == "5c3cdd3aec97b2755c2facb52e135f60f5b0cf01"
+    schema = "zero-qualification/v1" if legacy else "zero-qualification/v2"
+    if not (run["schema"] == schema and run["status"] == "passed"
             and not run["errors"] and set(run["profiles"]) == set(PROFILES)
             and image["os_source_commit"] == revision and image["iso_sha256"] == digest
             and image["approved_application"] == app and run["release"] == release_input()
@@ -74,6 +100,8 @@ def audit(root, revision, digest):
             raise ValueError("inconsistent project results")
     if run["profiles"]["ui"]["workspace"]["parts"] != run["profiles"]["reopen"]["workspace"]["parts"]:
         raise ValueError("persisted geometry or identity changed")
+    if not legacy:
+        validate_assembly(root, run["profiles"])
 
 
 if __name__ == "__main__":

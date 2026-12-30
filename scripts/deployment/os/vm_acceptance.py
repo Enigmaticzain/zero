@@ -12,6 +12,7 @@ compared afterward. No host disk, bootloader or partition is accessed.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -255,6 +256,79 @@ def independent_ui(base_url, app):
     return observed
 
 
+def guide_project(x_mm):
+    """Synthetic guide stop. POS X is in mm, the adjustable body stores metres."""
+    return dict(version=1, savedAt=1, members=[], parts=[], customMaterials=[],
+                project=dict(projectName="Guide stop", materialId="MAT-STEEL-STRUCT",
+                             material="Structural Steel", hasFurniture=False,
+                             furnitureType=None, loadKg=0, aiImproved=False),
+                bodyParts=[
+                    dict(id="plate-001", name="Mounting plate", type="plate", lengthUnit="mm",
+                         position=dict(x=0, y=0, z=0), size=dict(x=160, y=8, z=60), materialId="m1"),
+                    dict(id="stop-002", name="Adjustable stop", type="box", lengthUnit="m",
+                         position=dict(x=x_mm / 1000, y=0.014, z=0),
+                         size=dict(x=0.018, y=0.02, z=0.04), materialId="m2")],
+                bodyJoints=[dict(id="assembly-link", type="bolt", partAId="plate-001",
+                                 partBId="stop-002", position=dict(x=0.026, y=0.004, z=0), size=0.006)])
+
+
+def guide_parts(raw, x_mm):
+    doc = json.loads(raw)
+    expected = guide_project(x_mm)
+    for field in ("version", "project", "bodyParts", "bodyJoints"):
+        if doc.get(field) != expected[field]:
+            raise ValueError(f"guide {field} changed at {x_mm} mm")
+    return doc["bodyParts"]
+
+
+def guide_cycle(base_url, directory, output, reopen):
+    """Real guest-served UI, fresh host Chromium profiles and host-side ZERO storage.
+
+    Only qualify.py creates this private synthetic directory. It is never
+    guest-writable. Damage is confined to the second test revision we just made.
+    """
+    from project_store import recover, save
+    started = time.monotonic()
+    evidence = {"storage": "host-project-store"}
+
+    def through_forge(data, before, after):
+        command = ["node", str(OS_DIR / "workspace.cjs"), base_url, "guide", str(before), str(after)]
+        result = json.loads(subprocess.check_output(command, input=data, timeout=180))
+        raw = base64.b64decode(result["raw"], validate=True)
+        guide_parts(raw, after)
+        if before != after:
+            capture = base64.b64decode(result["png"], validate=True)
+            if not capture.startswith(b"\x89PNG\r\n\x1a\n") or len(capture) > 4 * 1024**2:
+                raise ValueError("invalid guide capture")
+            write_json(output / "assembly-screen.json", {"mime": "image/png", "base64": result["png"]})
+            evidence["capture_sha256"] = hashlib.sha256(capture).hexdigest()
+        return raw
+
+    if not reopen:
+        edited = through_forge(json.dumps(guide_project(26)).encode(), 26, 40)
+        save(directory, edited)
+    first, original = recover(directory)
+    if not reopen and original != edited:
+        raise ValueError("guide save changed the exported bytes")
+    evidence.update(first_sha256=sha256_file(first), parts=guide_parts(original, 40))
+    if reopen:
+        edited = through_forge(original, 40, 55)
+        second = save(directory, edited)
+        if recover(directory) != (second, edited):
+            raise ValueError("guide second revision missing")
+        reopened = through_forge(second.read_bytes(), 55, 55)
+        evidence.update(second_sha256=sha256_file(second), second_parts=guide_parts(reopened, 55))
+        # Valid JSON with different bytes must fail the snapshot digest check.
+        second.write_bytes(json.dumps(guide_project(26)).encode())
+        previous, raw = recover(directory)
+        if (previous, raw) != (first, original):
+            raise ValueError("guide recovery did not select the last intact save")
+        through_forge(raw, 40, 40)
+        evidence["fallback_sha256"] = sha256_file(previous)
+    evidence["seconds"] = round(time.monotonic() - started, 3)
+    return evidence
+
+
 def workspace_cycle(base_url, folder, serial, process, reopen):
     name = None
     if reopen:
@@ -278,7 +352,7 @@ def workspace_cycle(base_url, folder, serial, process, reopen):
     return result
 
 
-def main(argv: list[str] | None = None, *, verified=None, workspace=None, reopen=False) -> int:
+def main(argv: list[str] | None = None, *, verified=None, workspace=None, guide=None, reopen=False) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iso", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -442,7 +516,14 @@ def main(argv: list[str] | None = None, *, verified=None, workspace=None, reopen
             if ui_rc != 0:
                 report["error"] = "real UI workflow failed"
             elif workspace:
+                # The first cube save intentionally kills Forge, so export the guide first.
+                if guide and not reopen:
+                    assembly = guide_cycle(base_url, guide, output, False)
                 report["workspace"] = workspace_cycle(base_url, workspace, serial, process, reopen)
+                if guide:
+                    if reopen:
+                        assembly = guide_cycle(base_url, guide, output, True)
+                    report["workspace"]["assembly"] = assembly
         if boot_event:
             if not args.ui_test:
                 if not wait_for_event(serial, "idle_sample", process, 30):
