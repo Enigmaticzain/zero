@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import tempfile
 import project_store
+import snapshot_dialog
 from identity import check_cad, check_status, inventory
 import os
 from pathlib import Path
@@ -115,7 +116,7 @@ class ForgeShell:
         value = str(directory.resolve()).replace("\\", "\\\\").replace('"', '\\"')
         (config / "user-dirs.dirs").write_text(
             f'XDG_DOWNLOAD_DIR="{value}"\nXDG_DOCUMENTS_DIR="{value}"\n', encoding="utf-8")
-        emit("export_directory", path=str(directory), temporary=not directory.is_mount())
+        emit("export_directory", default=directory == PROFILE / "exports")
 
     def detect_hardware(self) -> None:
         cpu = "unknown"
@@ -245,7 +246,9 @@ class ForgeShell:
                 self.forge_ready = True
                 emit("forge_ready", url=FORGE_URL, cad_ready=self.cad_ready,
                      resources=self.resources())
-                self.root.withdraw()
+                self.status_label.configure(text="Exact CAD and Forge are ready.")
+                # Keep recovery reachable through the window switcher after startup.
+                self.root.lower()
                 self.root.after(2000, self.monitor)
                 self.root.after(5000, self.idle_sample)
                 if "forge_workspace_test=1" in Path("/proc/cmdline").read_text().split():
@@ -293,7 +296,7 @@ class ForgeShell:
         self.root.title(self.branding["OS_DISPLAY_NAME"])
         self.root.geometry("1100x700")
         self.root.configure(bg=self.branding["OS_THEME"]["background"])
-        self.root.protocol("WM_DELETE_WINDOW", self.shutdown)
+        self.root.protocol("WM_DELETE_WINDOW", self.request_exit)
         return self.root
 
     def build_splash(self) -> None:
@@ -330,9 +333,10 @@ class ForgeShell:
         self.retry.pack(side="left", padx=6)
         self.ttk.Button(buttons, text="Export diagnostics", command=self.export_diagnostics).pack(side="left", padx=6)
         self.ttk.Button(buttons, text="Project snapshots", command=self.snapshots).pack(side="left", padx=6)
+        root.bind("<Control-Shift-S>", lambda _: self.snapshots())
         self.ttk.Button(buttons, text="Choose export folder", command=self.choose_export_folder).pack(side="left", padx=6)
         self.ttk.Button(buttons, text="Settings / diagnostics", command=self.show_settings).pack(side="left", padx=6)
-        self.ttk.Button(buttons, text="Shut down", command=self.shutdown).pack(side="left", padx=6)
+        self.ttk.Button(buttons, text="End session", command=self.request_exit).pack(side="left", padx=6)
         self.retry.configure(state="disabled")
         if os.environ.get("SZM_FORGE_RECOVERY") == "1":
             self.show_recovery("Recovery mode. Export diagnostics or restart services when ready.")
@@ -363,27 +367,7 @@ class ForgeShell:
             emit("fixture_failed", reason=str(exc))
 
     def snapshots(self):
-        from tkinter import filedialog, messagebox
-        folder = filedialog.askdirectory(title="Choose one mounted virtual folder per project")
-        if not folder:
-            return
-        try:
-            directory = Path(folder)
-            choice = messagebox.askyesnocancel("Versioned project storage",
-                "Storage survives shutdown only on persistent media.\nYes saves an exported project here. "
-                "No finds the last valid snapshot for opening with File.")
-            if choice is None:
-                return
-            if choice:
-                file = filedialog.askopenfilename(initialdir=str(self.export_dir), title="Select exported v1 project")
-                if not file:
-                    return
-                path = project_store.save(directory, project_store.read_project(file))
-            else:
-                path, _ = project_store.recover(directory)
-            self.detail_label.configure(text=f"Verified snapshot to open in Forge: {path}")
-        except (ValueError, OSError, RecursionError, OverflowError) as error:
-            messagebox.showerror("Workspace unavailable", str(error))
+        snapshot_dialog.show(self)
 
     def choose_export_folder(self) -> None:
         from tkinter import filedialog
@@ -397,7 +381,7 @@ class ForgeShell:
             self.write_export_config(candidate)
             self.export_dir = candidate
             if self.detail_label:
-                self.detail_label.configure(text=f"Project exports will use: {self.export_dir}\nTemporary session data is still lost at shutdown.")
+                self.detail_label.configure(text=f"Project exports will use: {self.export_dir}\n{snapshot_dialog.storage_status(candidate)}")
 
     def show_recovery(self, message: str) -> None:
         if ACCEPTANCE or not self.root:
@@ -415,7 +399,10 @@ class ForgeShell:
         try:
             fd, path = tempfile.mkstemp(dir=self.export_dir, prefix="zero-diagnostics-", suffix=".json")
             with os.fdopen(fd, "w") as stream:
-                json.dump({"hardware": self.hardware, "application": self.expected_app_commit,
+                safe = {key: self.hardware[key] for key in (
+                    "architecture", "memory", "kernel", "firmware", "software", "os_commit",
+                    "free_bytes", "optional_ai") if key in self.hardware}
+                json.dump({"hardware": safe, "application": self.expected_app_commit,
                            "cad_ready": self.cad_ready, "forge_ready": self.forge_ready}, stream, indent=2)
             self.detail_label.configure(text=f"Diagnostics saved to {path}. Project data and raw logs excluded.")
         except OSError:
@@ -461,7 +448,21 @@ class ForgeShell:
         subprocess.run(["xset", "m", "2", "4"], check=False)
         emit("mouse_acceleration_applied")
 
+    def confirm_exit(self):
+        if not self.forge or self.forge.poll() is not None:
+            return True
+        from tkinter import messagebox
+        return messagebox.askokcancel("Stop Forge?", "Export unsaved work before continuing. "
+                                      "Continuing closes Forge and may lose changes.",
+                                      default="cancel", parent=self.root)
+
+    def request_exit(self):
+        if self.confirm_exit():
+            self.shutdown()
+
     def restart_workspace(self) -> None:
+        if not self.confirm_exit():
+            return
         self.stop_process(self.forge)
         self.stop_process(self.cad)
         self.forge = self.cad = None
@@ -471,6 +472,8 @@ class ForgeShell:
     def power(self, action: str) -> None:
         # logind may request authentication; this is an explicit maintenance
         # action, never an automatic disk or partition operation.
+        if not self.confirm_exit():
+            return
         result = subprocess.run(["loginctl", action], check=False)
         emit("power_request", action=action, returncode=result.returncode)
 
@@ -496,6 +499,7 @@ class ForgeShell:
         self.stop_process(self.cad)
         if self.root:
             self.root.destroy()
+            self.root = None
 
     def run_acceptance(self) -> int:
         result: dict[str, object] = {

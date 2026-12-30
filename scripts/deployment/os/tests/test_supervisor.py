@@ -85,3 +85,20 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(evidence["build"]["build_id"], self.shell.app["commit"])
         record, = [item for item in evidence["files"] if item["path"] == self.shell.app["artifact_name"] + ".tar.gz"]
         self.assertEqual(record["sha256"], self.shell.app["archive_sha256"])
+
+    def test_cancel_exit_does_not_stop_forge(self):
+        with patch.object(self.shell, "confirm_exit", return_value=False):
+            self.shell.request_exit()
+            self.shell.restart_workspace()
+            self.shell.power("reboot")
+        self.shell.stop_process.assert_not_called()
+        self.shell.root.destroy.assert_not_called()
+
+    def test_export_omits_display_and_project_fields(self):
+        with tempfile.TemporaryDirectory() as temp:
+            self.shell.export_dir = Path(temp)
+            self.shell.detail_label = Mock()
+            self.shell.hardware.update(display="private", project="private")
+            self.shell.export_diagnostics()
+            file, = self.shell.export_dir.iterdir()
+            self.assertEqual(json.loads(file.read_text())["hardware"], {"architecture": "x86_64"})
