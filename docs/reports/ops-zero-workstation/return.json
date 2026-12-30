@@ -2,14 +2,14 @@
   "task": "ops-zero-workstation",
   "status": "working",
   "base": "870c556cd711d15c9fd3d32e10c0fe8c60b70f2c",
-  "tested": "870c556cd711d15c9fd3d32e10c0fe8c60b70f2c",
+  "tested": "617ebe023dadfc14c9c7a7fd09d10a461cd1213e",
   "owner": "ZERO workstation maintenance (Codex)",
-  "summary": "Enigmaticzain/zero feat/zero-workstation depends on #2. Repair recovery of exported Forge projects, integrate revision selection and independent backups and check offline inputs. Scope scripts/deployment/os, scoped security tests and notes, and this report.",
+  "summary": "Enigmaticzain/zero feat/zero-workstation PR #3 depends on #2. Added preflight, explicit revision selection, verified backups, durable escrow, paired benchmark, assembly browser exercise and disposable rollback checks.",
   "skills": "Reconstruction, resource sharing, secure development and scoped source tracing from supervisor to project_store. No code graph installed.",
   "sources_and_rights": "Use existing ZERO code and approved Forge a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31 interfaces. No third party imports or distribution.",
   "decisions": "Keep snapshots byte-exact. Use the real Forge v1 importer as the acceptance oracle. Keep PR #2 independent.",
-  "defects": "ZW01 high. With one valid v1 box, save a new revision changing lengthUnit from mm to bad. recover returns the newer bytes although Forge refuses this unit. Missing field checks in decode. Repair pending.",
-  "remaining": "Implement, run failure controls, repeat on disposable Noble and obtain independent review. Preserve candidate 18166361539 privately before 2027-01-05T17:10:50Z. No release.",
+  "defects": "ZW01 high. Earlier snapshots could pass byte checks with invalid units, missing references, mesh damage or absent timestamps. Added preflight and actual Forge importer controls.",
+  "remaining": "Verify exact submitted revision including Noble firmware and UI matrix. Separate maintainer review pending. Retain original ZIP 18166361539 privately by 2027-01-05T17:10:50Z. No release.",
   "next_owner": "ZERO workstation implementer then independent maintainer",
   "resume": "python3 -B scripts/deployment/os/build.py test --static-only",
   "rollback": "Retain all exported data. Use the unchanged #2 tree for baseline replay.",
@@ -24,6 +24,24 @@
       "command": "python3 -B scripts/deployment/os/audit.py $EVIDENCE --revision 5c3cdd3aec97b2755c2facb52e135f60f5b0cf01 --iso-sha256 f3da8591b36801eacdd5f2642758c64c2043a56f6895e76e618d0d81a2cf3dfa",
       "expected": "Prior compact evidence consistent",
       "observed": "Exit 0 on verified ZIP 18163834776, compare.py also passed. No fresh boot yet.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/build.py test --static-only",
+      "expected": "OS suite passes",
+      "observed": "Exit 0, 58 tests including update controls.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/tests/forge_roundtrip.py",
+      "expected": "Edited v1 assembly survives reload and fallback",
+      "observed": "Exit 0 using Node 24 and pinned three. Seven refusals.",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/deployment/os/escrow.py --verify-only \"$RESTORED\"",
+      "expected": "Restored tar and all 60 wheels match",
+      "observed": "Exit 0 on private disposable copy. No long-term storage established.",
       "result": "pass"
     }
   ]
