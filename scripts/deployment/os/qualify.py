@@ -45,7 +45,7 @@ def main(archive=None):
     if not (report["status"] == "passed" and image["iso_sha256"] == report["sha256"] == digest
             and image["approved_application"] == release_input()["application"]):
         raise ValueError("stale or unverified image")
-    manifest = {"schema": "zero-qualification/v2", "status": "incomplete", "publication": False,
+    manifest = {"schema": "zero-qualification/v3", "status": "incomplete", "publication": False,
                 "image": image, "release": release_input(), "profiles": {}, "errors": {},
                 "inventory_sha256": sha256_file(BUILD_ROOT / "dependencies.json"),
                 "sbom_sha256": sha256_file(BUILD_ROOT / "sbom.cdx.json")}

@@ -64,3 +64,51 @@ class GuideEvidenceTests(unittest.TestCase):
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     validate_assembly(root, profiles)
                 record[key] = before
+
+
+class CubeEvidenceTests(unittest.TestCase):
+    def test_guest_steps_and_evidence_replay(self):
+        from unittest.mock import Mock, patch
+        from audit import validate_cube
+        import forge_shell
+        from vm_acceptance import send_fixture
+        shell = forge_shell.ForgeShell.__new__(forge_shell.ForgeShell)
+        shell.root = Mock()
+        shell.forge = Mock(returncode=-9)
+        events = []
+
+        def collect(event, **fields):
+            events.append(dict(event=event, **fields))
+
+        def cube(x):
+            project = guide_project(x)
+            project["bodyParts"][1]["name"] = "Imported Cube 10 mm"
+            return project
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "is_mount", return_value=True):
+            folder = Path(tmp)
+            one, two = cube(150), cube(175)
+            initial = json.dumps(one).encode()
+            with patch.object(forge_shell, "Path", return_value=folder), patch.object(forge_shell, "emit", collect):
+                send_fixture(folder, "edited.json", initial)
+                shell.fixture()
+                shell.forge.kill.assert_called_once()
+                first = recover(folder)[0].name
+                (folder / "reopen").touch()
+                shell.fixture()
+                send_fixture(folder, "again.json", json.dumps(two).encode())
+                shell.fixture("second")
+                second = recover(folder)[0].name
+                damaged = "000000000003" + second[12:]
+                send_fixture(folder, damaged, initial)
+                (folder / "check-fallback").touch()
+                shell.fixture("fallback")
+            ui = dict(events=events[:2], workspace=dict(parts=one["bodyParts"], first=first))
+            record = dict(first=first, second=second, damaged=damaged, fallback=second, second_parts=two["bodyParts"])
+            reopen = dict(events=events[2:], workspace=record)
+            validate_cube(ui, reopen)
+            for key, bad in (("fallback", first), ("damaged", second), ("second_parts", one["bodyParts"])):
+                with self.subTest(field=key), self.assertRaises(ValueError):
+                    validate_cube(ui, dict(reopen, workspace=record | {key: bad}))
+            with self.assertRaises(ValueError):
+                validate_cube(ui, dict(reopen, events=events[2:-1]))

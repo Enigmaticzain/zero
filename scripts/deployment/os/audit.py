@@ -7,6 +7,7 @@ from pathlib import Path
 
 from os_common import SHA40, SHA256, load_json, release_input, sha256_file
 from qualify import PROFILES, check_profile
+from project_store import SNAPSHOT
 from vm_acceptance import check_cad, matches_identity, guide_project
 
 
@@ -71,6 +72,26 @@ def validate_assembly(root, profiles):
         raise ValueError("incorrect second edit or damaged-revision fallback")
 
 
+def validate_cube(ui, reopened):
+    first, last = ui["workspace"], reopened["workspace"]
+    names = [last[k] for k in ("first", "second", "damaged")]
+    if (not all(SNAPSHOT.fullmatch(name) for name in names)
+            or [int(name[:12]) for name in names] != [1, 2, 3]
+            or first["first"] != names[0] or names[0][12:] == names[1][12:]
+            or names[2][12:] != names[1][12:] or last["fallback"] != names[1]):
+        raise ValueError("incorrect guest revision history")
+    actions = [(e["event"], e.get("name")) for vm in (ui, reopened)
+               for e in vm["events"] if e["event"].startswith("snapshot_")]
+    if actions != [("snapshot_saved", names[0]), ("snapshot_reopened", names[0]),
+                   ("snapshot_resaved", names[1]), ("snapshot_fallback", names[1])]:
+        raise ValueError("missing guest recovery sequence")
+    parts = first["parts"]
+    expected = [dict(p, position=dict(p["position"], x=0.175)) if p["name"] == "Imported Cube 10 mm"
+                else p for p in parts]
+    if expected == parts or last["second_parts"] != expected:
+        raise ValueError("incorrect second cube edit or identity")
+
+
 def audit(root, revision, digest):
     if not SHA40.fullmatch(revision) or not SHA256.fullmatch(digest):
         raise ValueError("full SHA-1 revision and SHA-256 ISO digest required")
@@ -80,7 +101,8 @@ def audit(root, revision, digest):
     # The pre-workstation audit format has no assembly or capture. Never
     # accept it as proof for a newly built workstation.
     legacy = revision == "5c3cdd3aec97b2755c2facb52e135f60f5b0cf01"
-    schema = "zero-qualification/v1" if legacy else "zero-qualification/v2"
+    first_run = revision == "f664787e1c11bbf7d1abe0bb6bc5786b074c8e8a"
+    schema = "zero-qualification/v1" if legacy else "zero-qualification/v2" if first_run else "zero-qualification/v3"
     if not (run["schema"] == schema and run["status"] == "passed"
             and not run["errors"] and set(run["profiles"]) == set(PROFILES)
             and image["os_source_commit"] == revision and image["iso_sha256"] == digest
@@ -90,18 +112,34 @@ def audit(root, revision, digest):
     for key, filename in (("inventory_sha256", "dependencies.json"), ("sbom_sha256", "sbom.cdx.json")):
         if sha256_file(root / filename) != run[key]:
             raise ValueError(f"{filename} changed")
+    packed = run["installed"].get("packed_inventory")
+    if schema == "zero-qualification/v3" and not packed:
+        raise ValueError("missing packed package evidence")
+    if packed is not None:
+        components = load_json(root / "dependencies.json")["components"]
+        if (components != load_json(root / "sbom.cdx.json")["components"]
+                or packed != {"dpkg": sum(row.get("purl", "").startswith("pkg:deb/") for row in components),
+                              "cad_python": sum(row.get("purl", "").startswith("pkg:pypi/") for row in components),
+                              "applications": 1}
+                or sum(packed.values()) != len(components)):
+            raise ValueError("packed inventory and SBOM disagree")
     for name, profile in run["profiles"].items():
         proof = root / f"vm-{name}/vm-run.json"
         if sha256_file(proof) != profile["report_sha256"]:
             raise ValueError(f"{name} report changed")
         vm = load_json(proof)
         validate_boot(name, vm, app, revision, digest)
+        if vm["installed"] != run["installed"]:
+            raise ValueError("inconsistent installed filesystem evidence")
         if vm.get("workspace") != profile["workspace"]:
             raise ValueError("inconsistent project results")
     if run["profiles"]["ui"]["workspace"]["parts"] != run["profiles"]["reopen"]["workspace"]["parts"]:
         raise ValueError("persisted geometry or identity changed")
     if not legacy:
         validate_assembly(root, run["profiles"])
+    if schema == "zero-qualification/v3":
+        ui, reopened = (load_json(root / f"vm-{name}/vm-run.json") for name in ("ui", "reopen"))
+        validate_cube(ui, reopened)
 
 
 if __name__ == "__main__":

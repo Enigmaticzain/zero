@@ -343,15 +343,26 @@ class ForgeShell:
         else:
             self.root.after(250, self.begin)
 
-    def fixture(self):
+    def fixture(self, step="initial"):
         """Exchange only a fixed test file on an opt-in QEMU share, as the live user."""
         folder = Path("/run/zero-fixture")
         try:
             if not folder.is_mount():
                 raise ValueError("Missing test share")
             if (folder / "reopen").exists():
-                name, raw = project_store.recover(folder)
-                emit("snapshot_reopened", name=name.name)
+                if step == "initial":
+                    name, _ = project_store.recover(folder)
+                    emit("snapshot_reopened", name=name.name)
+                    step = "second"
+                elif step == "second" and (folder / "again.json").exists():
+                    name = project_store.save(folder, project_store.read_project(folder / "again.json"))
+                    emit("snapshot_resaved", name=name.name)
+                    step = "fallback"
+                elif step == "fallback" and (folder / "check-fallback").exists():
+                    name, _ = project_store.recover(folder)
+                    emit("snapshot_fallback", name=name.name)
+                    return
+                self.root.after(500, self.fixture, step)
                 return
             incoming = folder / "edited.json"
             if incoming.exists():

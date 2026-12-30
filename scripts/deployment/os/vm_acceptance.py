@@ -329,26 +329,58 @@ def guide_cycle(base_url, directory, output, reopen):
     return evidence
 
 
+def send_fixture(folder, name, raw):
+    """Publish complete synthetic input only in qualify.py's private shared directory."""
+    temporary = folder / ".incoming"
+    with temporary.open("xb") as stream:
+        stream.write(raw)
+        os.fchmod(stream.fileno(), 0o644)  # guest UID differs from host
+    temporary.rename(folder / name)
+
+
 def workspace_cycle(base_url, folder, serial, process, reopen):
-    name = None
-    if reopen:
-        event = wait_for_event(serial, "snapshot_reopened", process, 40)
-        if not event:
-            raise ValueError("guest did not recover a complete snapshot")
-        name = event["name"]
-        from project_store import recover
+    from project_store import recover, read_project
+
+    def browser(operation, data=b""):
+        command = ["node", str(OS_DIR / "workspace.cjs"), base_url, operation]
+        return json.loads(subprocess.check_output(command, input=data, timeout=180))
+
+    def verify_guest(event, expected):
+        report = wait_for_event(serial, event, process, 45)
         recovered, raw = recover(folder)
-        if recovered.name != name or raw != (folder / "edited.json").read_bytes():
-            raise ValueError("guest recovery differs from the original edited bytes")
-    command = ["node", str(OS_DIR / "workspace.cjs"), base_url,
-               "open" if reopen else "save", str(folder)]
-    if reopen:
-        command.append(name)
-    result = json.loads(subprocess.check_output(command, timeout=180, text=True))
+        if not report or report["name"] != recovered.name or raw != expected:
+            raise ValueError(f"guest and host disagree at {event}")
+        return recovered.name
+
     if not reopen:
+        result = browser("save")
+        edited = base64.b64decode(result.pop("raw"), validate=True)
+        send_fixture(folder, "edited.json", edited)
+        result["first"] = verify_guest("snapshot_saved", edited)
         exit_event = wait_for_event(serial, "fixture_exit", process, 45)
-        if not exit_event or exit_event["code"] != -9 or not latest_event(read_events(serial), "snapshot_saved"):
-            raise ValueError("missing guest save and unexpected exit proof")
+        if not exit_event or exit_event["code"] != -9:
+            raise ValueError("missing unexpected exit proof")
+        return result
+
+    original = read_project(folder / "edited.json")
+    first = verify_guest("snapshot_reopened", original)
+    result = browser("open", original)
+    edit = browser("edit", original)
+    second = base64.b64decode(edit["raw"], validate=True)
+    send_fixture(folder, "again.json", second)
+    name = verify_guest("snapshot_resaved", second)
+    checked = browser("verify", recover(folder, name)[1])
+    if checked["parts"] != edit["parts"] or first == name:
+        raise ValueError("second edit did not persist")
+    # Add a third revision with intact JSON but the wrong digest. Never
+    # truncate or unlink a real save, even on this isolated test share.
+    damaged = "000000000003" + name[12:]
+    send_fixture(folder, damaged, original)
+    (folder / "check-fallback").touch(exist_ok=False)
+    fallback = verify_guest("snapshot_fallback", second)
+    if fallback != name or browser("verify", recover(folder)[1])["parts"] != checked["parts"]:
+        raise ValueError("incorrect recovery from damaged newest cube")
+    result.update(first=first, second=name, damaged=damaged, fallback=fallback, second_parts=checked["parts"])
     return result
 
 
