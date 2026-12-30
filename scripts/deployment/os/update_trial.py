@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -26,19 +27,34 @@ def verify(directory, key, minimum):
     return record
 
 
+def save_state(root, state):
+    target = root / "state.json"
+    write_json(target, state)
+    with target.open("rb") as stream:
+        os.fsync(stream.fileno())
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def trial(root, public, candidate, probe):
     """Only a successful health check advances the high-water mark."""
     state = json.loads((root / "state.json").read_bytes())
     previous = state["active"]
+    if previous not in ("A", "B") or candidate not in ("A", "B") or (root / candidate).is_symlink():
+        raise ValueError("invalid disposable trial slot")
     if state["pending"] is not None or candidate == previous:
         raise ValueError("recover the previous trial first")
     approved = verify(root / candidate, public, state["version"] + 1)
-    write_json(root / "state.json", {**state, "pending": candidate})
+    save_state(root, {**state, "pending": candidate})
     if not probe(root / candidate):
         return rollback(root, public)
-    verify(root / candidate, public, approved["version"])
+    if verify(root / candidate, public, approved["version"]) != approved:
+        raise ValueError("candidate changed during health check")
     state.update(active=candidate, version=approved["version"], pending=None)
-    write_json(root / "state.json", state)
+    save_state(root, state)
     return state
 
 
@@ -48,7 +64,7 @@ def rollback(root, public):
     if previous["version"] != state["version"]:
         raise ValueError("no verified fallback")
     state["pending"] = None
-    write_json(root / "state.json", state)
+    save_state(root, state)
     return state
 
 
@@ -58,18 +74,40 @@ def demo():
         secret, public = root / "ephemeral", root / "public"
         openssl("genpkey", "-algorithm", "ED25519", "-out", secret)
         openssl("pkey", "-in", secret, "-pubout", "-out", public)
-        for name, version in (("A", 1), ("B", 2)):
+        project = root / "projects" / "example.json"
+        write_json(project, {"id": "disposable-project", "edits": [26, 40, 55]})
+        original = project.read_bytes()
+
+        def check_project():
+            if project.read_bytes() != original:
+                raise ValueError("project changed during update")
+
+        def prepare(name, version, arch="x86_64"):
+
             slot = root / name
-            slot.mkdir()
+            slot.mkdir(exist_ok=True)
             (slot / "payload").write_bytes(f"disposable build {version}".encode())
             metadata = slot / "metadata.json"
             write_json(metadata, {"schema": "zero-disposable-update/v1", "version": version,
-                                  "sha256": sha256_file(slot / "payload"), "arch": "x86_64",
+                                  "sha256": sha256_file(slot / "payload"), "arch": arch,
                                   "expires": int(time.time()) + 600})
             openssl("pkeyutl", "-sign", "-inkey", secret, "-rawin", "-in", metadata,
                     "-out", slot / "metadata.sig")
-        write_json(root / "state.json", {"version": 1, "pending": None, "active": "A"})
+        prepare("A", 1)
+        prepare("B", 2, "aarch64")
+        save_state(root, {"version": 1, "pending": None, "active": "A"})
+        try:
+            trial(root, public, "B", lambda _: True)
+        except ValueError:
+            if json.loads((root / "state.json").read_bytes()) != {"active": "A", "pending": None, "version": 1}:
+                raise ValueError("incompatible update altered selection")
+        else:
+            raise ValueError("accepted incompatible architecture")
+        check_project()
+        prepare("B", 2)
         failed = trial(root, public, "B", lambda path: False)
+
+        check_project()
 
         def interrupt(_):
             raise InterruptedError("simulated startup interruption")
@@ -78,8 +116,10 @@ def demo():
             trial(root, public, "B", interrupt)
         except InterruptedError:
             recovered = rollback(root, public)
+        check_project()
         accepted = trial(root, public, "B", lambda p: (p / "payload").read_bytes() == b"disposable build 2")
-        rejected = []
+        check_project()
+        rejected = ["architecture"]
         for reason, change in (("downgrade", None), ("payload", "payload"), ("signature", "metadata.sig")):
             if change:
                 (root / "A" / change).write_bytes(b"bad")
@@ -90,7 +130,8 @@ def demo():
                     trial(root, public, "A", lambda p: True)
             except (ValueError, subprocess.CalledProcessError):
                 rejected.append(reason)
-        return {"health_failure": failed["active"], "interruption": recovered["active"],
+            check_project()
+        return {"project_unchanged": True, "health_failure": failed["active"], "interruption": recovered["active"],
                 "accepted": accepted["active"], "refused": rejected, "production": False}
 
 

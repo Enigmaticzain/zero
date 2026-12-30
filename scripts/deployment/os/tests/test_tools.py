@@ -13,8 +13,8 @@ from intake import acquire
 
 class TrialTests(unittest.TestCase):
     def test_signed_trial_recovers_before_promotion(self):
-        self.assertEqual(demo(), {"health_failure": "A", "interruption": "A", "accepted": "B",
-                                  "refused": ["downgrade", "payload", "signature"], "production": False})
+        self.assertEqual(demo(), {"project_unchanged": True, "health_failure": "A", "interruption": "A", "accepted": "B",
+                                  "refused": ["architecture", "downgrade", "payload", "signature"], "production": False})
 
     def test_mirror_rejects_wrong_digest_before_extraction(self):
         with tempfile.TemporaryDirectory() as tmp:
