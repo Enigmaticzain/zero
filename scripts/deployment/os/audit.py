@@ -3,6 +3,7 @@
 import argparse
 import base64
 import hashlib
+import math
 from pathlib import Path
 
 from os_common import SHA40, SHA256, load_json, release_input, sha256_file
@@ -86,9 +87,25 @@ def validate_cube(ui, reopened):
                    ("snapshot_resaved", names[1]), ("snapshot_fallback", names[1])]:
         raise ValueError("missing guest recovery sequence")
     parts = first["parts"]
-    expected = [dict(p, position=dict(p["position"], x=0.175)) if p["name"] == "Imported Cube 10 mm"
+    if (parts != last["parts"] or len(parts) != 2
+            or not all(isinstance(p.get("id"), str) and p["id"].strip() for p in parts)
+            or parts[0]["id"] == parts[1]["id"]):
+        raise ValueError("missing or inconsistent cube identity")
+    # Check dimensions independently of workspace.cjs and of agreement between boots.
+    # STEP mesh coordinates have single-precision rounding. Allow 0.0001 mm per axis.
+    bodies = {p["name"]: p for p in parts}
+    for name, unit, edge, x in (("Manual Block 100 mm", "mm", 100, -100),
+                                ("Imported Cube 10 mm", "m", 0.010, 0.150)):
+        part = bodies.get(name)
+        tolerance = 1e-7 if unit == "m" else 1e-4
+        if (not part or part["lengthUnit"] != unit or part["position"] != dict(x=x, y=0, z=0)
+                or not all(type(part["size"].get(axis)) in (int, float)
+                           and math.isclose(part["size"][axis], edge, rel_tol=0, abs_tol=tolerance)
+                           for axis in "xyz")):
+            raise ValueError("invalid example geometry or units")
+    expected = [dict(p, position=dict(x=0.175, y=0, z=0)) if p["name"] == "Imported Cube 10 mm"
                 else p for p in parts]
-    if expected == parts or last["second_parts"] != expected:
+    if last["second_parts"] != expected:
         raise ValueError("incorrect second cube edit or identity")
 
 

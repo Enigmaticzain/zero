@@ -82,7 +82,11 @@ class CubeEvidenceTests(unittest.TestCase):
 
         def cube(x):
             project = guide_project(x)
-            project["bodyParts"][1]["name"] = "Imported Cube 10 mm"
+            block, part = project["bodyParts"]
+            block.update(name="Manual Block 100 mm", position=dict(x=-100, y=0, z=0),
+                         size=dict(x=100, y=100, z=100))
+            part.update(name="Imported Cube 10 mm", position=dict(x=x/1000, y=0, z=0),
+                        size=dict(x=0.01, y=0.01, z=0.01))
             return project
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "is_mount", return_value=True):
@@ -104,7 +108,7 @@ class CubeEvidenceTests(unittest.TestCase):
                 (folder / "check-fallback").touch()
                 shell.fixture("fallback")
             ui = dict(events=events[:2], workspace=dict(parts=one["bodyParts"], first=first))
-            record = dict(first=first, second=second, damaged=damaged, fallback=second, second_parts=two["bodyParts"])
+            record = dict(parts=one["bodyParts"], first=first, second=second, damaged=damaged, fallback=second, second_parts=two["bodyParts"])
             reopen = dict(events=events[2:], workspace=record)
             validate_cube(ui, reopen)
             for key, bad in (("fallback", first), ("damaged", second), ("second_parts", one["bodyParts"])):
@@ -112,3 +116,13 @@ class CubeEvidenceTests(unittest.TestCase):
                     validate_cube(ui, dict(reopen, workspace=record | {key: bad}))
             with self.assertRaises(ValueError):
                 validate_cube(ui, dict(reopen, events=events[2:-1]))
+            # A consistent fabrication in every report must not define its own reference.
+            for field in (dict(id=None), dict(id="plate-001"), dict(lengthUnit="cm"),
+                          dict(size=dict(x=0.01, y=0.10, z=0.01)), dict(position=dict(x=0.120, y=0, z=0))):
+                a, b = cube(150)["bodyParts"], cube(175)["bodyParts"]
+                a[1].update(field)
+                if "position" not in field:
+                    b[1].update(field)
+                with self.subTest(changed=field), self.assertRaises(ValueError):
+                    validate_cube(dict(ui, workspace=dict(ui["workspace"], parts=a)),
+                                  dict(reopen, workspace=dict(record, parts=a, second_parts=b)))
