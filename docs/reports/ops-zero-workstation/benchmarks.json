@@ -1,0 +1,384 @@
+{
+  "local": {
+    "machine": "Linux x86_64, Debian 13, Intel Xeon Platinum 8573C, cgroup limit 2 CPU and 8 GiB RAM, temporary overlay storage",
+    "method": "Same process, alternating order. Each sample uses a new directory on the same filesystem. Two warmups per implementation. Save includes sync and readback. Recover checks exact bytes. Fallback skips a truncated newest file. Each experiment is paired separately.",
+    "baseline": "870c556cd711d15c9fd3d32e10c0fe8c60b70f2c",
+    "intermediate": "f664787e1c11bbf7d1abe0bb6bc5786b074c8e8a",
+    "candidate": "5706ec9a55732e2e58afffb45fa832f288634aed",
+    "baseline_to_candidate": {
+      "bytes": 73933,
+      "bodies": 500,
+      "runs": 20,
+      "warmups": 2,
+      "unit": "ms",
+      "python": "3.12.14",
+      "kernel": "6.18.64",
+      "arch": "x86_64",
+      "before": {
+        "save": {
+          "median": 6.1584,
+          "min": 4.2837,
+          "max": 8.1643
+        },
+        "recover": {
+          "median": 2.6945,
+          "min": 1.6326,
+          "max": 3.9039
+        },
+        "fallback": {
+          "median": 2.542,
+          "min": 1.7555,
+          "max": 5.4267
+        }
+      },
+      "after": {
+        "save": {
+          "median": 7.1791,
+          "min": 6.0097,
+          "max": 11.712
+        },
+        "recover": {
+          "median": 4.0569,
+          "min": 3.0924,
+          "max": 7.9898
+        },
+        "fallback": {
+          "median": 4.5299,
+          "min": 2.6275,
+          "max": 8.189
+        }
+      }
+    },
+    "intermediate_to_candidate": {
+      "bytes": 73933,
+      "bodies": 500,
+      "runs": 20,
+      "warmups": 2,
+      "unit": "ms",
+      "python": "3.12.14",
+      "kernel": "6.18.64",
+      "arch": "x86_64",
+      "before": {
+        "save": {
+          "median": 10.5722,
+          "min": 8.5651,
+          "max": 30.3957
+        },
+        "recover": {
+          "median": 4.629,
+          "min": 2.4926,
+          "max": 8.2885
+        },
+        "fallback": {
+          "median": 4.1744,
+          "min": 2.6572,
+          "max": 5.9106
+        }
+      },
+      "after": {
+        "save": {
+          "median": 6.9939,
+          "min": 4.7345,
+          "max": 17.2483
+        },
+        "recover": {
+          "median": 3.4895,
+          "min": 2.3855,
+          "max": 11.8579
+        },
+        "fallback": {
+          "median": 4.1998,
+          "min": 2.2888,
+          "max": 11.3163
+        }
+      }
+    }
+  },
+  "hosted_runs": [
+    {
+      "run": 52567825712,
+      "profiles": {
+        "bios": {
+          "ready_seconds": 140.163,
+          "guest_seconds": {
+            "application_startup": 3.312,
+            "boot_to_session": 62.651509406,
+            "cad_startup": 57.218
+          },
+          "mean_qemu_cpu_percent_one_core": 128.25
+        },
+        "recovery": {
+          "ready_seconds": 142.675,
+          "guest_seconds": {
+            "application_startup": 3.314,
+            "boot_to_session": 62.695977206,
+            "cad_startup": 59.928
+          },
+          "mean_qemu_cpu_percent_one_core": 128.48
+        },
+        "reopen": {
+          "ready_seconds": 135.17,
+          "guest_seconds": {
+            "application_startup": 3.326,
+            "boot_to_session": 64.097723282,
+            "cad_startup": 60.452
+          },
+          "mean_qemu_cpu_percent_one_core": 132.0
+        },
+        "uefi": {
+          "ready_seconds": 141.185,
+          "guest_seconds": {
+            "application_startup": 3.315,
+            "boot_to_session": 62.802920986,
+            "cad_startup": 60.421
+          },
+          "mean_qemu_cpu_percent_one_core": 132.12
+        },
+        "ui": {
+          "ready_seconds": 136.172,
+          "guest_seconds": {
+            "application_startup": 3.317,
+            "boot_to_session": 65.170924285,
+            "cad_startup": 60.509
+          },
+          "mean_qemu_cpu_percent_one_core": 123.53
+        }
+      },
+      "bios_and_image": {
+        "iso_bytes": 1879230464,
+        "archive_bytes": 17193459,
+        "squashfs_kib": 1691260.0,
+        "image_build_seconds": 308.17,
+        "cad_guest_seconds": 57.218,
+        "native_guest_seconds": 3.312,
+        "session_guest_seconds": 66.849,
+        "power_on_to_forge_seconds": 140.163,
+        "mean_qemu_cpu_percent_one_core": 128.25,
+        "qemu_read_bytes": 360448,
+        "qemu_write_bytes": 20480,
+        "qemu_peak_rss_kib": 4381332,
+        "qemu_cpu_seconds": 179.03,
+        "ready_available_kib": 2310068,
+        "ready_cad_rss_kib": 571604,
+        "ready_forge_rss_kib": 145864,
+        "idle_available_kib": 2234340,
+        "idle_cad_rss_kib": 571604,
+        "idle_forge_rss_kib": 188668
+      }
+    },
+    {
+      "run": 52698637763,
+      "profiles": {
+        "bios": {
+          "ready_seconds": 155.213,
+          "guest_seconds": {
+            "application_startup": 3.311,
+            "boot_to_session": 72.415380489,
+            "cad_startup": 61.039
+          },
+          "mean_qemu_cpu_percent_one_core": 129.73
+        },
+        "recovery": {
+          "ready_seconds": 157.725,
+          "guest_seconds": {
+            "application_startup": 3.343,
+            "boot_to_session": 72.228469333,
+            "cad_startup": 64.353
+          },
+          "mean_qemu_cpu_percent_one_core": 129.55
+        },
+        "reopen": {
+          "ready_seconds": 151.232,
+          "guest_seconds": {
+            "application_startup": 3.327,
+            "boot_to_session": 75.358559497,
+            "cad_startup": 63.424
+          },
+          "mean_qemu_cpu_percent_one_core": 130.35
+        },
+        "uefi": {
+          "ready_seconds": 148.23,
+          "guest_seconds": {
+            "application_startup": 3.306,
+            "boot_to_session": 70.777691927,
+            "cad_startup": 58.184
+          },
+          "mean_qemu_cpu_percent_one_core": 129.92
+        },
+        "ui": {
+          "ready_seconds": 145.707,
+          "guest_seconds": {
+            "application_startup": 3.322,
+            "boot_to_session": 72.863601546,
+            "cad_startup": 61.824
+          },
+          "mean_qemu_cpu_percent_one_core": 126.93
+        }
+      },
+      "bios_and_image": {
+        "iso_bytes": 1879226368,
+        "archive_bytes": 17193459,
+        "squashfs_kib": 1691256.0,
+        "image_build_seconds": 380.44,
+        "cad_guest_seconds": 61.039,
+        "native_guest_seconds": 3.311,
+        "session_guest_seconds": 71.332,
+        "power_on_to_forge_seconds": 155.213,
+        "mean_qemu_cpu_percent_one_core": 129.73,
+        "qemu_read_bytes": 360448,
+        "qemu_write_bytes": 20480,
+        "qemu_peak_rss_kib": 4361076,
+        "qemu_cpu_seconds": 200.81,
+        "ready_available_kib": 2312204,
+        "ready_cad_rss_kib": 571304,
+        "ready_forge_rss_kib": 141136,
+        "idle_available_kib": 2252372,
+        "idle_cad_rss_kib": 571304,
+        "idle_forge_rss_kib": 187940
+      }
+    },
+    {
+      "run": 52755036044,
+      "profiles": {
+        "bios": {
+          "ready_seconds": 148.706,
+          "guest_seconds": {
+            "application_startup": 3.303,
+            "boot_to_session": 69.11530607,
+            "cad_startup": 59.04
+          },
+          "mean_qemu_cpu_percent_one_core": 128.54
+        },
+        "recovery": {
+          "ready_seconds": 148.193,
+          "guest_seconds": {
+            "application_startup": 3.306,
+            "boot_to_session": 68.930845732,
+            "cad_startup": 58.939
+          },
+          "mean_qemu_cpu_percent_one_core": 128.82
+        },
+        "reopen": {
+          "ready_seconds": 140.196,
+          "guest_seconds": {
+            "application_startup": 3.323,
+            "boot_to_session": 69.686668264,
+            "cad_startup": 59.717
+          },
+          "mean_qemu_cpu_percent_one_core": 118.73
+        },
+        "uefi": {
+          "ready_seconds": 147.735,
+          "guest_seconds": {
+            "application_startup": 3.313,
+            "boot_to_session": 69.399969297,
+            "cad_startup": 59.656
+          },
+          "mean_qemu_cpu_percent_one_core": 129.74
+        },
+        "ui": {
+          "ready_seconds": 138.686,
+          "guest_seconds": {
+            "application_startup": 3.302,
+            "boot_to_session": 69.863326528,
+            "cad_startup": 58.384
+          },
+          "mean_qemu_cpu_percent_one_core": 122.6
+        }
+      },
+      "bios_and_image": {
+        "iso_bytes": 1879226368,
+        "archive_bytes": 17193459,
+        "squashfs_kib": 1691256.0,
+        "image_build_seconds": 371.75,
+        "cad_guest_seconds": 59.04,
+        "native_guest_seconds": 3.303,
+        "session_guest_seconds": 68.53,
+        "power_on_to_forge_seconds": 148.706,
+        "mean_qemu_cpu_percent_one_core": 128.54,
+        "qemu_read_bytes": 360448,
+        "qemu_write_bytes": 20480,
+        "qemu_peak_rss_kib": 4300412,
+        "qemu_cpu_seconds": 190.48,
+        "ready_available_kib": 2313052,
+        "ready_cad_rss_kib": 570388,
+        "ready_forge_rss_kib": 142876,
+        "idle_available_kib": 2246700,
+        "idle_cad_rss_kib": 570388,
+        "idle_forge_rss_kib": 187784
+      }
+    },
+    {
+      "run": 52759118547,
+      "profiles": {
+        "bios": {
+          "ready_seconds": 141.686,
+          "guest_seconds": {
+            "application_startup": 3.318,
+            "boot_to_session": 58.240286764,
+            "cad_startup": 63.064
+          },
+          "mean_qemu_cpu_percent_one_core": 136.98
+        },
+        "recovery": {
+          "ready_seconds": 143.167,
+          "guest_seconds": {
+            "application_startup": 3.315,
+            "boot_to_session": 63.678627805,
+            "cad_startup": 59.405
+          },
+          "mean_qemu_cpu_percent_one_core": 128.48
+        },
+        "reopen": {
+          "ready_seconds": 135.175,
+          "guest_seconds": {
+            "application_startup": 3.314,
+            "boot_to_session": 65.20373167,
+            "cad_startup": 59.345
+          },
+          "mean_qemu_cpu_percent_one_core": 119.74
+        },
+        "uefi": {
+          "ready_seconds": 142.188,
+          "guest_seconds": {
+            "application_startup": 3.31,
+            "boot_to_session": 64.649590575,
+            "cad_startup": 59.301
+          },
+          "mean_qemu_cpu_percent_one_core": 129.58
+        },
+        "ui": {
+          "ready_seconds": 136.176,
+          "guest_seconds": {
+            "application_startup": 3.311,
+            "boot_to_session": 64.859387056,
+            "cad_startup": 60.441
+          },
+          "mean_qemu_cpu_percent_one_core": 122.53
+        }
+      },
+      "bios_and_image": {
+        "iso_bytes": 1879226368,
+        "archive_bytes": 17193459,
+        "squashfs_kib": 1691256.0,
+        "image_build_seconds": 309.21,
+        "cad_guest_seconds": 63.064,
+        "native_guest_seconds": 3.318,
+        "session_guest_seconds": 72.65,
+        "power_on_to_forge_seconds": 141.686,
+        "mean_qemu_cpu_percent_one_core": 136.98,
+        "qemu_read_bytes": 360448,
+        "qemu_write_bytes": 20480,
+        "qemu_peak_rss_kib": 4392028,
+        "qemu_cpu_seconds": 193.54,
+        "ready_available_kib": 2312256,
+        "ready_cad_rss_kib": 572284,
+        "ready_forge_rss_kib": 143884,
+        "idle_available_kib": 2250208,
+        "idle_cad_rss_kib": 572284,
+        "idle_forge_rss_kib": 188756
+      }
+    }
+  ],
+  "limits": "Single TCG sample per profile and build. Different hosted workers and firmware paths. QEMU peak covers the emulator. Process RSS can share pages. Power-on to Forge uses host elapsed time. Guest startup intervals are subject to clock drift. No cross-worker performance inference."
+}

@@ -1,0 +1,398 @@
+{
+  "repository": "Enigmaticzain/zero",
+  "task": "ops-zero-workstation",
+  "branch": "feat/zero-workstation",
+  "pr": 3,
+  "base": "870c556cd711d15c9fd3d32e10c0fe8c60b70f2c",
+  "main": "7d90df8d38362f66bdde72b49cb31486b4315416",
+  "review": "Independent maintainer replay pending. Publication disabled.",
+  "forge": {
+    "repository": "Enigmaticzain/szm_forge",
+    "run": 52430987941,
+    "head": "a5ceb21bc8f129fc6babf76ae26fc02c1d1bbd31",
+    "artifact": 18106959485,
+    "zip_sha256": "36cd1cab9ce77c77e5625089211469c84c04adfcea4bb99112791c8c5eed0662",
+    "expires_at": "2027-01-28T02:35:36Z",
+    "archive_sha256": "a751e6716b4a2f0d745009d0e80f573da39e6de694efc8614947a722bdd11d6e",
+    "archive_bytes": 17193459,
+    "wheels": 60,
+    "wheel_bytes": 476867425,
+    "lock_sha256": "0aebabfff3a8b262b09ff4fb7262ec338577ede96f822abca23dc3c9cb8bf277",
+    "private_restore": "Verified in clean temporary directory. Permanent storage pending."
+  },
+  "runs": [
+    {
+      "run": 52567825712,
+      "attempt": 1,
+      "workflow_head": "870c556cd711d15c9fd3d32e10c0fe8c60b70f2c",
+      "tested": "5c3cdd3aec97b2755c2facb52e135f60f5b0cf01",
+      "result": "success",
+      "schema": "zero-qualification/v1",
+      "iso_sha256": "f3da8591b36801eacdd5f2642758c64c2043a56f6895e76e618d0d81a2cf3dfa",
+      "artifacts": {
+        "candidate": {
+          "id": 18166361539,
+          "bytes": 1894591808,
+          "sha256": "7838649e60fc1fe0cb8507834d487ae169c365108d3e862a637dbc6e2fdda488",
+          "expires_at": "2027-01-05T17:10:50Z"
+        },
+        "evidence": {
+          "id": 18163834776,
+          "bytes": 208956,
+          "sha256": "1e43aba1d58b93415cff021812552ba072c8250b01ff30672adc3c13398ab662",
+          "expires_at": "2027-01-28T17:10:49Z"
+        }
+      },
+      "local_checks": "Evidence ZIP and extracted JSON verified, audit and comparison replayed. ISO ZIP metadata only. ISO verification and boot in CI."
+    },
+    {
+      "run": 52698637763,
+      "attempt": 1,
+      "workflow_head": "f664787e1c11bbf7d1abe0bb6bc5786b074c8e8a",
+      "tested": "f664787e1c11bbf7d1abe0bb6bc5786b074c8e8a",
+      "result": "success",
+      "schema": "zero-qualification/v2",
+      "iso_sha256": "7abee878d633d0e6f61f954b4f8039d6a4c243afe8d85e1826586f4876f919c5",
+      "artifacts": {
+        "candidate": {
+          "id": 18220376950,
+          "bytes": 1894587712,
+          "sha256": "698e98427aa97e599f2434537380ef8fcf543e6e7cf6cb27c56b14d13976c31f",
+          "expires_at": "2027-01-06T07:20:12Z"
+        },
+        "evidence": {
+          "id": 18220313452,
+          "bytes": 396459,
+          "sha256": "95ffdb633fdea43871cc4d9add454b21c091eb913c37cea719fe4b7a5e65bd1a",
+          "expires_at": "2027-01-29T07:20:10Z"
+        }
+      },
+      "local_checks": "Evidence ZIP and extracted JSON verified, audit and comparison replayed. ISO ZIP metadata only. ISO verification and boot in CI."
+    },
+    {
+      "run": 52755036044,
+      "attempt": 1,
+      "workflow_head": "5706ec9a55732e2e58afffb45fa832f288634aed",
+      "tested": "5706ec9a55732e2e58afffb45fa832f288634aed",
+      "result": "success",
+      "schema": "zero-qualification/v3",
+      "iso_sha256": "121620f12485474fbf1b42a1f28f591a73ebee6775005c5827362cd857e79b72",
+      "artifacts": {
+        "candidate": {
+          "id": 18244067294,
+          "bytes": 1894587712,
+          "sha256": "d71781da2481e6c08e1365196bc835a41b08f9fe5fc5a7d8a79eee2702fd03b3",
+          "expires_at": "2027-01-06T13:22:58Z"
+        },
+        "evidence": {
+          "id": 18243884359,
+          "bytes": 397574,
+          "sha256": "bb1a1954993c6ccc13769be73fbef72adbf2db45c04408b248bca133289c6a42",
+          "expires_at": "2027-01-29T13:22:57Z"
+        }
+      },
+      "local_checks": "Evidence ZIP and extracted JSON verified, audit and comparison replayed. ISO ZIP metadata only. ISO verification and boot in CI."
+    },
+    {
+      "run": 52759118547,
+      "attempt": 1,
+      "workflow_head": "05f51a7d3cf3d0e1f091d5af6643306a3ff4d9d6",
+      "tested": "05f51a7d3cf3d0e1f091d5af6643306a3ff4d9d6",
+      "result": "success",
+      "schema": "zero-qualification/v3",
+      "iso_sha256": "a52bab46777166027ef812aae44f3e62649c6d7b650dc565fb8a4031a825da99",
+      "artifacts": {
+        "candidate": {
+          "id": 18246056431,
+          "bytes": 1894587712,
+          "sha256": "a426d94554e592354124ccd5d07b216d08e0e510682bb0dcc1ecdfa24dd31208",
+          "expires_at": "2027-01-06T13:45:53Z"
+        },
+        "evidence": {
+          "id": 18245798653,
+          "bytes": 397260,
+          "sha256": "6e7af5567fd70a7ea96df432b4b0c694f9dfb8463a9ffac5ab986b32f4b33286",
+          "expires_at": "2027-01-29T13:45:51Z"
+        }
+      },
+      "local_checks": "Evidence ZIP and extracted JSON verified, audit and comparison replayed. ISO ZIP metadata only. ISO verification and boot in CI."
+    }
+  ],
+  "tested": "05f51a7d3cf3d0e1f091d5af6643306a3ff4d9d6",
+  "inventory": {
+    "dependencies_sha256": "23915e959fc6b88109231803f1f691e9441e0acdf22b9884db37916b7b4f2209",
+    "sbom_sha256": "52438c3163242636ca27f9b8a6f9c8a4a4b6c621a88d9d2bda4caba6173ca64f",
+    "payload_files": 873,
+    "packed": {
+      "applications": 1,
+      "cad_python": 61,
+      "dpkg": 496
+    },
+    "native_sha256": "7ff3a3f954905ec888526506d964d98eb671ac6f62455f2bfe5bffccffa4f814",
+    "squashfs_sha256": "a1985c99476273ccf5d483bf335bce19416b279dd1c8ab74f823d4b39750c681"
+  },
+  "profiles": {
+    "bios": {
+      "status": "passed",
+      "boot": "firmware",
+      "firmware": {
+        "sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+        "type": "bios"
+      },
+      "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+      "network": "disabled (-nic none)",
+      "unchanged_disk_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+      "report_sha256": "f02634c0922410b5ce705890b2279a310da53f6da5c8ae2fbaa3701133f7ad62",
+      "uid": 1000,
+      "software": true,
+      "optional_ai": false
+    },
+    "recovery": {
+      "status": "passed",
+      "boot": "firmware",
+      "firmware": {
+        "sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+        "type": "bios"
+      },
+      "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+      "network": "disabled (-nic none)",
+      "unchanged_disk_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+      "report_sha256": "db71f6edcca906bed75465a741c177f90d737139974b2c9819f3452173496792",
+      "uid": 1000,
+      "software": true,
+      "optional_ai": false
+    },
+    "reopen": {
+      "status": "passed",
+      "boot": "direct-diagnostic",
+      "firmware": {
+        "sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+        "type": "bios"
+      },
+      "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+      "network": "restricted host test channel only, guest internet restricted",
+      "unchanged_disk_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+      "report_sha256": "f0f35da20c6f321aff25a38e7a46aec20d216573b02af072f3e250659413480a",
+      "uid": 1000,
+      "software": true,
+      "optional_ai": false,
+      "project_events": [
+        {
+          "event": "snapshot_reopened",
+          "name": "000000000001-359d7281a5783c1c6444d4b1571b5e76d91400728268a874de707b090baca732.szm-project.json"
+        },
+        {
+          "event": "snapshot_resaved",
+          "name": "000000000002-b6e490894831a0e874749a10d02ef9747a8f647f79c92ec8c84d2905d6c0b1be.szm-project.json"
+        },
+        {
+          "event": "snapshot_fallback",
+          "name": "000000000002-b6e490894831a0e874749a10d02ef9747a8f647f79c92ec8c84d2905d6c0b1be.szm-project.json"
+        }
+      ],
+      "guide_png_sha256": "0b8135f0da02df757dcfc4e79615ad86c05dc52e1bd737ecd12afd7a17917f36"
+    },
+    "uefi": {
+      "status": "passed",
+      "boot": "firmware",
+      "firmware": {
+        "sha256": "ad23261d43116abc3747d59a7837fbf578c9586a8993f4eeba064cd07eccb083",
+        "type": "uefi",
+        "variables_sha256": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+      },
+      "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+      "network": "disabled (-nic none)",
+      "unchanged_disk_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+      "report_sha256": "10ac9b0faf40d6c465dd7ed506ef5cb7e1352f81d283b255dae698cc897de2d7",
+      "uid": 1000,
+      "software": true,
+      "optional_ai": false
+    },
+    "ui": {
+      "status": "passed",
+      "boot": "direct-diagnostic",
+      "firmware": {
+        "sha256": "1a9ea4f17bcfb27bda5728e2c21d9fa074cf7947b9b4910bb28213a735c96735",
+        "type": "bios"
+      },
+      "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+      "network": "restricted host test channel only, guest internet restricted",
+      "unchanged_disk_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+      "report_sha256": "da68ebb312935f38b536dda19708dc790de387a7cd35995869bbbfcf2f04a616",
+      "uid": 1000,
+      "software": true,
+      "optional_ai": false,
+      "project_events": [
+        {
+          "event": "snapshot_saved",
+          "name": "000000000001-359d7281a5783c1c6444d4b1571b5e76d91400728268a874de707b090baca732.szm-project.json"
+        },
+        {
+          "event": "fixture_exit",
+          "code": -9
+        }
+      ],
+      "guide_png_sha256": "4614a2bb87a6d77a950ad043f3a287292fbeb0986ba5799c3be8e48cb5eaeb71"
+    }
+  },
+  "cad": {
+    "cadquery_version": "2.8.0",
+    "exact_brep_available": true,
+    "import_error": null,
+    "name": "opencascade_via_cadquery",
+    "ocp_package_version": "7.9.3.1.1",
+    "ocp_runtime_version": "7.9.3.1",
+    "representation": "exact_brep",
+    "selected_backend": "opencascade",
+    "step_capable": true,
+    "step_round_trip_qualified": true
+  },
+  "cube": {
+    "first": [
+      {
+        "id": "occ_d8f96100-8240-498d-aa39-3cacafa2f20f",
+        "lengthUnit": "mm",
+        "name": "Manual Block 100 mm",
+        "position": {
+          "x": -100,
+          "y": 0,
+          "z": 0
+        },
+        "size": {
+          "x": 100,
+          "y": 100,
+          "z": 100
+        }
+      },
+      {
+        "id": "occ_12ccd8dd-c5e4-4bb5-b300-7a6d7d259bff",
+        "lengthUnit": "m",
+        "name": "Imported Cube 10 mm",
+        "position": {
+          "x": 0.15,
+          "y": 0,
+          "z": 0
+        },
+        "size": {
+          "x": 0.009999999776482582,
+          "y": 0.009999999776482582,
+          "z": 0.009999999776482582
+        }
+      }
+    ],
+    "second": [
+      {
+        "id": "occ_d8f96100-8240-498d-aa39-3cacafa2f20f",
+        "lengthUnit": "mm",
+        "name": "Manual Block 100 mm",
+        "position": {
+          "x": -100,
+          "y": 0,
+          "z": 0
+        },
+        "size": {
+          "x": 100,
+          "y": 100,
+          "z": 100
+        }
+      },
+      {
+        "id": "occ_12ccd8dd-c5e4-4bb5-b300-7a6d7d259bff",
+        "lengthUnit": "m",
+        "name": "Imported Cube 10 mm",
+        "position": {
+          "x": 0.175,
+          "y": 0,
+          "z": 0
+        },
+        "size": {
+          "x": 0.009999999776482582,
+          "y": 0.009999999776482582,
+          "z": 0.009999999776482582
+        }
+      }
+    ],
+    "damaged": "000000000003-b6e490894831a0e874749a10d02ef9747a8f647f79c92ec8c84d2905d6c0b1be.szm-project.json",
+    "fallback": "000000000002-b6e490894831a0e874749a10d02ef9747a8f647f79c92ec8c84d2905d6c0b1be.szm-project.json"
+  },
+  "guide": {
+    "capture_sha256": "0b8135f0da02df757dcfc4e79615ad86c05dc52e1bd737ecd12afd7a17917f36",
+    "fallback_sha256": "011526fb0b9dc827df4abf29c3336750c4a4080cb50cb3d230a67986bdedc1ec",
+    "first_sha256": "011526fb0b9dc827df4abf29c3336750c4a4080cb50cb3d230a67986bdedc1ec",
+    "parts": [
+      {
+        "id": "plate-001",
+        "lengthUnit": "mm",
+        "materialId": "m1",
+        "name": "Mounting plate",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "size": {
+          "x": 160,
+          "y": 8,
+          "z": 60
+        },
+        "type": "plate"
+      },
+      {
+        "id": "stop-002",
+        "lengthUnit": "m",
+        "materialId": "m2",
+        "name": "Adjustable stop",
+        "position": {
+          "x": 0.04,
+          "y": 0.014,
+          "z": 0
+        },
+        "size": {
+          "x": 0.018,
+          "y": 0.02,
+          "z": 0.04
+        },
+        "type": "box"
+      }
+    ],
+    "second_parts": [
+      {
+        "id": "plate-001",
+        "lengthUnit": "mm",
+        "materialId": "m1",
+        "name": "Mounting plate",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "size": {
+          "x": 160,
+          "y": 8,
+          "z": 60
+        },
+        "type": "plate"
+      },
+      {
+        "id": "stop-002",
+        "lengthUnit": "m",
+        "materialId": "m2",
+        "name": "Adjustable stop",
+        "position": {
+          "x": 0.055,
+          "y": 0.014,
+          "z": 0
+        },
+        "size": {
+          "x": 0.018,
+          "y": 0.02,
+          "z": 0.04
+        },
+        "type": "box"
+      }
+    ],
+    "second_sha256": "bd5b30e9502cb3c8e9a50182a3e81d9cf192113239202a6471d956964be5c8a5",
+    "seconds": 13.628,
+    "storage": "host-project-store"
+  }
+}

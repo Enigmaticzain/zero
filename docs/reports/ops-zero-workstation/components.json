@@ -1,0 +1,504 @@
+{
+  "as_of": "2026-12-30",
+  "source": "Pinned wheel METADATA and PyPI release JSON. Filename candidates only, no ARM packages downloaded or tested.",
+  "target": "CPython 3.12.3, manylinux 2.17 through 2.39 aarch64 including manylinux2014, ABI3 and universal tags, packaging 26.3. Excludes yanked files and incompatible Requires-Python.",
+  "license_limit": "Upstream declarations only. Counts reflect paths containing license. Inspect all notices, linked and embedded code before distribution.",
+  "ui_lock_sha256": "323254a22f8e17ecf60250548f695c9ac4b51de2df278ba490c7c10d4bc9bb9e",
+  "ui_declarations": {
+    "0BSD": 1,
+    "Apache-2.0": 16,
+    "BSD-2-Clause": 2,
+    "BSD-3-Clause": 5,
+    "BlueOak-1.0.0": 3,
+    "CC-BY-4.0": 1,
+    "CC0-1.0": 1,
+    "ISC": 24,
+    "LGPL-2.1": 1,
+    "MIT": 265,
+    "MIT AND ISC": 1,
+    "MIT-0": 2,
+    "MPL-2.0": 12
+  },
+  "wheels": [
+    {
+      "name": "aiohappyeyeballs",
+      "version": "2.7.1",
+      "license": "PSF-2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "aiohappyeyeballs-2.7.1-py3-none-any.whl"
+    },
+    {
+      "name": "aiohttp",
+      "version": "3.14.5",
+      "license": "Apache-2.0 AND MIT",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "aiohttp-3.14.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "aiosignal",
+      "version": "1.4.0",
+      "license": "Apache 2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "aiosignal-1.4.0-py3-none-any.whl"
+    },
+    {
+      "name": "annotated-doc",
+      "version": "0.0.7",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "annotated_doc-0.0.7-py3-none-any.whl"
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.9.0",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "annotated_types-0.9.0-py3-none-any.whl"
+    },
+    {
+      "name": "anyio",
+      "version": "4.16.0",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "anyio-4.16.0-py3-none-any.whl"
+    },
+    {
+      "name": "attrs",
+      "version": "26.1.0",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "attrs-26.1.0-py3-none-any.whl"
+    },
+    {
+      "name": "cadquery",
+      "version": "2.8.0",
+      "license": "Apache Public License 2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "cadquery-2.8.0-py3-none-any.whl"
+    },
+    {
+      "name": "cadquery-ocp",
+      "version": "7.9.3.1.1",
+      "license": "Apache-2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "cadquery_ocp-7.9.3.1.1-cp312-cp312-manylinux_2_31_aarch64.whl"
+    },
+    {
+      "name": "cadquery-ocp-proxy",
+      "version": "7.9.3.1.1",
+      "license": "Apache-2.0",
+      "license_files": 0,
+      "registry_pin_matches": true,
+      "arm64_candidate": "cadquery_ocp_proxy-7.9.3.1.1-py3-none-any.whl"
+    },
+    {
+      "name": "casadi",
+      "version": "3.8.2",
+      "license": "GNU Lesser General Public License v3 or later (LGPLv3+)",
+      "license_files": 82,
+      "registry_pin_matches": true,
+      "arm64_candidate": "casadi-3.8.2-cp311-abi3-manylinux2014_aarch64.whl"
+    },
+    {
+      "name": "click",
+      "version": "8.5.1",
+      "license": "BSD-3-Clause",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "click-8.5.1-py3-none-any.whl"
+    },
+    {
+      "name": "contourpy",
+      "version": "1.4.0",
+      "license": "BSD-3-Clause",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "contourpy-1.4.0-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "cycler",
+      "version": "0.12.1",
+      "license": "See wheel license text",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "cycler-0.12.1-py3-none-any.whl"
+    },
+    {
+      "name": "ezdxf",
+      "version": "1.4.5",
+      "license": "MIT License",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "ezdxf-1.4.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "fastapi",
+      "version": "0.165.2",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "fastapi-0.165.2-py3-none-any.whl"
+    },
+    {
+      "name": "fonttools",
+      "version": "4.69.1",
+      "license": "MIT",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "fonttools-4.69.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "frozenlist",
+      "version": "1.8.0",
+      "license": "Apache-2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "frozenlist-1.8.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "h11",
+      "version": "0.16.0",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "h11-0.16.0-py3-none-any.whl"
+    },
+    {
+      "name": "idna",
+      "version": "3.22",
+      "license": "BSD-3-Clause",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "idna-3.22-py3-none-any.whl"
+    },
+    {
+      "name": "kiwisolver",
+      "version": "1.5.1",
+      "license": "See wheel license text",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "kiwisolver-1.5.1-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "llvmlite",
+      "version": "0.50.0",
+      "license": "BSD-2-Clause AND Apache-2.0 WITH LLVM-exception",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "llvmlite-0.50.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "manifold3d",
+      "version": "3.5.5",
+      "license": "Apache Software License",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "manifold3d-3.5.5-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "mapbox_earcut",
+      "version": "2.1.0",
+      "license": "ISC License (ISCL)",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "mapbox_earcut-2.1.0-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "matplotlib",
+      "version": "3.11.2",
+      "license": "See wheel license text",
+      "license_files": 3,
+      "registry_pin_matches": true,
+      "arm64_candidate": "matplotlib-3.11.2-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "more-itertools",
+      "version": "11.2.1",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "more_itertools-11.2.1-py3-none-any.whl"
+    },
+    {
+      "name": "msgpack",
+      "version": "1.2.4",
+      "license": "Apache-2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "msgpack-1.2.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "multidict",
+      "version": "7.3.0",
+      "license": "Apache-2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "multidict-7.3.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "multimethod",
+      "version": "1.12",
+      "license": "See wheel license text",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "multimethod-1.12-py3-none-any.whl"
+    },
+    {
+      "name": "nlopt",
+      "version": "2.11.0",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "nlopt-2.11.0-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "numba",
+      "version": "0.68.1",
+      "license": "BSD",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "numba-0.68.1-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "numpy",
+      "version": "2.4.6",
+      "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+      "license_files": 20,
+      "registry_pin_matches": true,
+      "arm64_candidate": "numpy-2.4.6-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "opentelemetry-api",
+      "version": "1.46.2",
+      "license": "Apache-2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "opentelemetry_api-1.46.2-py3-none-any.whl"
+    },
+    {
+      "name": "packaging",
+      "version": "26.4",
+      "license": "Apache-2.0 OR BSD-2-Clause",
+      "license_files": 5,
+      "registry_pin_matches": true,
+      "arm64_candidate": "packaging-26.4-py3-none-any.whl"
+    },
+    {
+      "name": "pillow",
+      "version": "13.0.0",
+      "license": "MIT-CMU",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "pillow-13.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "propcache",
+      "version": "0.5.4",
+      "license": "Apache-2.0",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "propcache-0.5.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "pydantic",
+      "version": "2.14.4",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "pydantic-2.14.4-py3-none-any.whl"
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.50.5",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "pydantic_core-2.50.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
+    },
+    {
+      "name": "pyparsing",
+      "version": "3.3.4",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "pyparsing-3.3.4-py3-none-any.whl"
+    },
+    {
+      "name": "python-dateutil",
+      "version": "4.0.0",
+      "license": "BSD-3-Clause",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "python_dateutil-4.0.0-py3-none-any.whl"
+    },
+    {
+      "name": "PyYAML",
+      "version": "6.0.5",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "pyyaml-6.0.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "runtype",
+      "version": "0.5.3",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "runtype-0.5.3-py3-none-any.whl"
+    },
+    {
+      "name": "scipy",
+      "version": "1.18.1",
+      "license": "See wheel license text",
+      "license_files": 4,
+      "registry_pin_matches": true,
+      "arm64_candidate": "scipy-1.18.1-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "shapely",
+      "version": "2.2.0",
+      "license": "BSD-3-Clause",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "shapely-2.2.0-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "starlette",
+      "version": "1.11.2",
+      "license": "BSD-3-Clause",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "starlette-1.11.2-py3-none-any.whl"
+    },
+    {
+      "name": "trame",
+      "version": "4.0.0",
+      "license": "Apache License 2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "trame-4.0.0-py3-none-any.whl"
+    },
+    {
+      "name": "trame-client",
+      "version": "4.1.5",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "trame_client-4.1.5-py3-none-any.whl"
+    },
+    {
+      "name": "trame-common",
+      "version": "1.3.2",
+      "license": "Apache Software License",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "trame_common-1.3.2-py3-none-any.whl"
+    },
+    {
+      "name": "trame-components",
+      "version": "2.5.0",
+      "license": "Apache License 2.0",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "trame_components-2.5.0-py3-none-any.whl"
+    },
+    {
+      "name": "trame-server",
+      "version": "4.2.0",
+      "license": "Apache License 2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "trame_server-4.2.0-py3-none-any.whl"
+    },
+    {
+      "name": "trame-vtk",
+      "version": "2.11.17",
+      "license": "BSD License",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "trame_vtk-2.11.17-py3-none-any.whl"
+    },
+    {
+      "name": "trame-vuetify",
+      "version": "3.3.0",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "trame_vuetify-3.3.0-py3-none-any.whl"
+    },
+    {
+      "name": "trimesh",
+      "version": "5.2.2",
+      "license": "See wheel license text",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "trimesh-5.2.2-py3-none-any.whl"
+    },
+    {
+      "name": "typing_extensions",
+      "version": "4.16.0",
+      "license": "PSF-2.0",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "typing_extensions-4.16.0-py3-none-any.whl"
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.5",
+      "license": "MIT",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "typing_inspection-0.4.5-py3-none-any.whl"
+    },
+    {
+      "name": "tzdata",
+      "version": "2026.6",
+      "license": "Apache-2.0",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "tzdata-2026.6-py2.py3-none-any.whl"
+    },
+    {
+      "name": "uvicorn",
+      "version": "0.55.0",
+      "license": "BSD-3-Clause",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "uvicorn-0.55.0-py3-none-any.whl"
+    },
+    {
+      "name": "vtk",
+      "version": "9.6.2",
+      "license": "BSD",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "vtk-9.6.2-cp312-cp312-manylinux_2_28_aarch64.whl"
+    },
+    {
+      "name": "wslink",
+      "version": "2.7.0",
+      "license": "BSD License",
+      "license_files": 1,
+      "registry_pin_matches": true,
+      "arm64_candidate": "wslink-2.7.0-py3-none-any.whl"
+    },
+    {
+      "name": "yarl",
+      "version": "1.25.1",
+      "license": "Apache-2.0",
+      "license_files": 2,
+      "registry_pin_matches": true,
+      "arm64_candidate": "yarl-1.25.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+    }
+  ]
+}
