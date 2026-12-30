@@ -71,14 +71,15 @@ class IdentityTests(unittest.TestCase):
 class RecoveryTests(unittest.TestCase):
     def test_last_complete_save(self):
         coords = dict(x=100, y=10, z=5)
-        project = dict(version=1, bodyParts=[dict(id="cube", size=coords, position=coords)])
+        project = dict(version=1, savedAt=1, bodyParts=[dict(id="cube", name="Cube", type="box",
+                                                            size=coords, position=coords)])
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)
             before = json.dumps(project).encode()
             first = save(directory, before)
             coords["x"] = 150
             after = json.dumps(project).encode()
-            with patch("project_store.os.replace", side_effect=OSError), self.assertRaises(OSError):
+            with patch("project_store.os.link", side_effect=OSError), self.assertRaises(OSError):
                 save(directory, after)
             self.assertEqual(recover(directory), (first, before))
             second = save(directory, after)
